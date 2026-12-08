@@ -19,7 +19,7 @@ targets:
       - path: FzyCloud
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: io.github.farissoze.fzycloud
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.farissoze.fzycloud.emil
         PRODUCT_NAME: FzyCloud
         TARGETED_DEVICE_FAMILY: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
@@ -34,7 +34,7 @@ targets:
     info:
       path: FzyCloud/Info.plist
       properties:
-        CFBundleDisplayName: Fzy Cloud
+        CFBundleDisplayName: Fzy Emil
         CFBundleDevelopmentRegion: ar
         CFBundleLocalizations: [ar]
         CFBundleShortVersionString: $(MARKETING_VERSION)
