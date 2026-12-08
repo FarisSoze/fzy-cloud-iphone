@@ -60,6 +60,7 @@ final class AccessibilityAuditTests: XCTestCase {
     @MainActor func testProblems() throws { try audit("problems") }
     @MainActor func testHomeLargeText() throws { try audit("home", largeText: true) }
     @MainActor func testEventsLargeText() throws { try audit("events", largeText: true) }
+    @MainActor func testSettingsLargeText() throws { try audit("settings", largeText: true) }
 
     /// Walks the tabs and pulls to refresh; fails only if the app crashes or hangs.
     @MainActor

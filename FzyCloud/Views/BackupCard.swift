@@ -54,6 +54,15 @@ struct BackupCard: View {
         VStack(alignment: .leading, spacing: 12) {
             SectionTitle("النسخ الاحتياطي")
 
+            // While the PC is not answering the card shows the last state it sent: said in words, in the same line and
+            // place as the storage section below, so nothing on the page reads as live. The values stay as they are.
+            if backup != nil && !model.isLive {
+                Label("هذي آخر حالة وصلت من الكمبيوتر، \(Fmt.relative(model.lastUpdated))", systemImage: "clock.arrow.circlepath")
+                    .font(.footnote)
+                    .foregroundStyle(Color.secondaryText)
+                    .padding(.horizontal, 4)
+            }
+
             Card(spacing: 16) {
                 if backup != nil {
                     BackupHeader(symbol: health.symbol, color: health.color, headline: health.headline)

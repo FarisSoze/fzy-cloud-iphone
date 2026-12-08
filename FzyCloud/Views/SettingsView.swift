@@ -59,8 +59,9 @@ struct SettingsView: View {
             }
             if let user = model.ntfyUser {
                 CopyRow(title: "المستخدم (Username)", value: user)
-                // Chosen on the PC and never sent to the phone, so there is nothing to copy: the row says where it is.
-                ValueRow(title: "كلمة السر (Password)", value: "اللي اخترتها في برنامج الكمبيوتر")
+                // Chosen on the PC and never sent to the phone, so there is nothing to copy: the row says where it is,
+                // in the same small-name-over-value layout as the rows around it.
+                FieldRow(title: "كلمة السر (Password)", value: "اللي اخترتها في برنامج الكمبيوتر")
             }
             if let topic = model.ntfyTopic {
                 CopyRow(title: "الموضوع (Topic)", value: topic)
@@ -201,12 +202,52 @@ private struct SettingsNote: View {
     }
 }
 
-/// A label + value with a small "انسخ" capsule next to the value (44 pt target).
-private struct CopyRow: View {
+/// A small grey name over its value: the text of every row in the alerts card. The rows with "انسخ" and the password
+/// row share it, so the four keep one even rhythm. One VoiceOver stop: the name, then the value.
+private struct FieldText: View {
     let title: String
     let value: String
-    @State private var copied = false
-    @State private var copyCount = 0
+    /// A value to paste into ntfy: full colour, selectable, laid out left to right. Otherwise (the password row) a grey
+    /// line that says where the value is.
+    let copyable: Bool
+
+    init(title: String, value: String, copyable: Bool) {
+        self.title = title
+        self.value = value
+        self.copyable = copyable
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(.footnote)
+                .foregroundStyle(Color.secondaryText)
+            // Wraps instead of shrinking or cutting at large text sizes.
+            if copyable {
+                // The raw value (no invisible direction marks), so selecting and copying it gives exactly this text.
+                Text(value)
+                    .font(.body)
+                    .foregroundStyle(.primary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
+                    .environment(\.layoutDirection, .leftToRight)
+            } else {
+                Text(value)
+                    .font(.body)
+                    .foregroundStyle(Color.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+        .accessibilityValue(value)
+    }
+}
+
+/// A name and a value with nothing to copy (the ntfy password): the same text as the rows with "انسخ", no button.
+private struct FieldRow: View {
+    let title: String
+    let value: String
 
     init(title: String, value: String) {
         self.title = title
@@ -214,50 +255,72 @@ private struct CopyRow: View {
     }
 
     var body: some View {
-        HStack(spacing: 8) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.footnote)
-                    .foregroundStyle(Color.secondaryText)
-                // The raw value (no invisible direction marks), so selecting and copying it gives exactly this text.
-                // Wraps instead of shrinking or cutting at large text sizes.
-                Text(value)
-                    .font(.body)
-                    .foregroundStyle(.primary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .textSelection(.enabled)
-                    .environment(\.layoutDirection, .leftToRight)
-            }
-            // One VoiceOver stop: the name, then the value.
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(title)
-            .accessibilityValue(value)
-            Spacer(minLength: 8)
-            Button {
-                UIPasteboard.general.string = value
-                copied = true
-                copyCount += 1
-                AccessibilityNotification.Announcement("تم نسخ \(title)").post()
-                let current = copyCount
-                Task {
-                    try? await Task.sleep(for: .seconds(1.6))
-                    if current == copyCount { copied = false }
+        FieldText(title: title, value: value, copyable: false)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// A name and value with a small "انسخ" capsule beside them (44 pt target). At accessibility text sizes the capsule
+/// moves under the value, so the value keeps the whole width (like InfoRow and the backup rows).
+private struct CopyRow: View {
+    let title: String
+    let value: String
+    @State private var copied = false
+    @State private var copyCount = 0
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    init(title: String, value: String) {
+        self.title = title
+        self.value = value
+    }
+
+    var body: some View {
+        Group {
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 8) {
+                    fieldText
+                    copyButton
                 }
-            } label: {
-                Label(copied ? "تم" : "انسخ", systemImage: copied ? "checkmark" : "doc.on.doc")
-                    .labelStyle(.titleAndIcon)
-                    .font(.subheadline.weight(.semibold))
-                    .contentTransition(.symbolEffect(.replace))
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .background(Color.accentColor.opacity(0.12), in: .capsule)
-                    .frame(minHeight: 44)
-                    .contentShape(.rect)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                HStack(spacing: 8) {
+                    fieldText
+                    Spacer(minLength: 8)
+                    copyButton
+                }
             }
-            .buttonStyle(.borderless)
-            .accessibilityLabel(copied ? "تم النسخ" : "انسخ \(title)")
         }
         .sensoryFeedback(.impact(weight: .light), trigger: copyCount)
+    }
+
+    private var fieldText: some View {
+        FieldText(title: title, value: value, copyable: true)
+    }
+
+    private var copyButton: some View {
+        Button {
+            UIPasteboard.general.string = value
+            copied = true
+            copyCount += 1
+            AccessibilityNotification.Announcement("تم نسخ \(title)").post()
+            let current = copyCount
+            Task {
+                try? await Task.sleep(for: .seconds(1.6))
+                if current == copyCount { copied = false }
+            }
+        } label: {
+            Label(copied ? "تم" : "انسخ", systemImage: copied ? "checkmark" : "doc.on.doc")
+                .labelStyle(.titleAndIcon)
+                .font(.subheadline.weight(.semibold))
+                .contentTransition(.symbolEffect(.replace))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(Color.accentColor.opacity(0.12), in: .capsule)
+                .frame(minHeight: 44)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.borderless)
+        .accessibilityLabel(copied ? "تم النسخ" : "انسخ \(title)")
     }
 }
 

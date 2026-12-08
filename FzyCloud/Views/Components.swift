@@ -176,6 +176,10 @@ struct ValueRow: View {
         } label: {
             Text(title)
         }
+        // One VoiceOver stop: the name, then the value (an address or a time alone is a poor label).
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+        .accessibilityValue(value)
     }
 }
 
