@@ -10,14 +10,14 @@ struct RootView: View {
 
         ZStack {
             if model.isPaired {
-                MainTabView()
+                RoomsView()
                     .transition(.opacity)
             } else {
-                WelcomeView()
+                WelcomeScreen()
                     .transition(.opacity)
             }
         }
-        .animation(.smooth(duration: 0.35), value: model.isPaired)
+        .animation(Motion.standard, value: model.isPaired)
         .overlay {
             ZStack {
                 if model.isPaired && model.isPairing {
@@ -25,7 +25,7 @@ struct RootView: View {
                         .transition(.opacity)
                 }
             }
-            .animation(.smooth(duration: 0.25), value: model.isPairing)
+            .animation(Motion.quick, value: model.isPairing)
         }
         .onOpenURL { url in
             model.handle(url: url)
@@ -92,19 +92,27 @@ private struct RefreshKey: Equatable {
 
 /// Covers the screen while a re-pair runs; VoiceOver stays inside it.
 private struct PairingOverlay: View {
+    init() {}
+
     var body: some View {
         ZStack {
-            Color.black.opacity(0.18)
+            Color.black.opacity(0.24)
                 .ignoresSafeArea()
-            VStack(spacing: 14) {
+            VStack(spacing: 16) {
                 ProgressView()
                     .controlSize(.large)
                 Text("جاري الربط…")
-                    .font(.headline)
+                    .font(.body.weight(.medium))
+                    .foregroundStyle(Theme.ink)
             }
-            .padding(.horizontal, 36)
+            .padding(.horizontal, 40)
             .padding(.vertical, 28)
-            .background(.regularMaterial, in: .rect(cornerRadius: 22, style: .continuous))
+            .background(Theme.surface, in: .rect(cornerRadius: Radius.card, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
+                    .strokeBorder(Theme.hairline, lineWidth: 1)
+            }
+            .shadow(color: Color.black.opacity(0.12), radius: 24, x: 0, y: 8)
         }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isModal)
