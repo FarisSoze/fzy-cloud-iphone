@@ -27,8 +27,6 @@ final class AccessibilityAuditTests: XCTestCase {
         if type == .dynamicType { return "dynamicType" }
         if type == .textClipped { return "textClipped" }
         if type == .trait { return "trait" }
-        if type == .action { return "action" }
-        if type == .parentChild { return "parentChild" }
         return "other(\(type.rawValue))"
     }
 
