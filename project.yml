@@ -1,0 +1,69 @@
+# XcodeGen spec. Codemagic runs `xcodegen generate` to make FzyCloud.xcodeproj (the .xcodeproj is not kept in git).
+name: FzyCloud
+options:
+  bundleIdPrefix: io.github.farissoze
+  deploymentTarget:
+    iOS: "17.0"
+  developmentLanguage: ar
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  FzyCloud:
+    type: application
+    platform: iOS
+    sources:
+      - path: FzyCloud
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.farissoze.fzycloud
+        PRODUCT_NAME: FzyCloud
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        GENERATE_INFOPLIST_FILE: NO
+        INFOPLIST_FILE: FzyCloud/Info.plist
+        ENABLE_PREVIEWS: YES
+        CODE_SIGN_STYLE: Manual
+    scheme:
+      testTargets:
+        - FzyCloudUITests
+    info:
+      path: FzyCloud/Info.plist
+      properties:
+        CFBundleDisplayName: Fzy Cloud
+        CFBundleDevelopmentRegion: ar
+        CFBundleLocalizations: [ar]
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSRequiresIPhoneOS: true
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UIUserInterfaceStyle: Automatic
+        ITSAppUsesNonExemptEncryption: false
+        CFBundleURLTypes:
+          - CFBundleURLName: io.github.farissoze.fzycloud
+            CFBundleURLSchemes: [fzycloud]
+        LSApplicationQueriesSchemes: [immich, bitwarden, opencloud, x-paperless, ntfy]
+        UIBackgroundModes: [fetch]
+        BGTaskSchedulerPermittedIdentifiers: [io.github.farissoze.fzycloud.refresh]
+  # Accessibility audit + crash check in the simulator (scripts/a11y.sh). Never part of the IPA.
+  FzyCloudUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: FzyCloudUITests
+    dependencies:
+      - target: FzyCloud
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.farissoze.fzycloud.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: FzyCloud
+        TARGETED_DEVICE_FAMILY: "1"

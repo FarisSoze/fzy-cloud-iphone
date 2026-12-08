@@ -1,0 +1,181 @@
+import Foundation
+
+/// Everything that can go wrong talking to the PC, with the Arabic text shown to the user.
+enum APIError: Error, Equatable {
+    case unauthorized(String?)
+    case rateLimited(String?)
+    case unreachable
+    case offline
+    case server(Int, String?)
+    case badResponse
+    case invalidServer
+    case cancelled
+
+    var message: String {
+        switch self {
+        case .unauthorized(let text):
+            return text ?? "انفصل هذا الجوال عن الكمبيوتر. اربطه من جديد."
+        case .rateLimited(let text):
+            return text ?? "محاولات كثيرة غلط. جرّب بعد ربع ساعة."
+        case .unreachable:
+            return "الكمبيوتر ما يرد. تأكد إنه شغّال ومتصل بالإنترنت."
+        case .offline:
+            return "الجوال مو متصل بالإنترنت."
+        case .server(let code, let text):
+            return text ?? "صار خطأ في الكمبيوتر (\(code)). جرّب بعد شوي."
+        case .badResponse:
+            return "وصل رد غير متوقع من الكمبيوتر."
+        case .invalidServer:
+            return "عنوان الخادم غلط. لازم يبدأ بـ https."
+        case .cancelled:
+            return ""
+        }
+    }
+
+    var isUnreachable: Bool {
+        switch self {
+        case .unreachable, .offline: return true
+        default: return false
+        }
+    }
+}
+
+/// Talks to the desktop app's phone API. A value type with no shared mutable state, safe to use from any task.
+struct APIClient: Sendable {
+    let baseURL: URL
+    let token: String?
+
+    private static let session: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForRequest = 20
+        config.timeoutIntervalForResource = 45
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
+        config.waitsForConnectivity = false
+        return URLSession(configuration: config)
+    }()
+
+    // MARK: Endpoints
+
+    func pair(code: String, name: String) async throws -> PairResponse {
+        let body = ["code": code, "name": String(name.prefix(40))]
+        let response = try await send("POST", "/v1/pair", body: body, authorized: false)
+        return try decode(PairResponse.self, from: response.data)
+    }
+
+    func status() async throws -> CloudStatus {
+        let response = try await send("GET", "/v1/status")
+        return try decode(CloudStatus.self, from: response.data)
+    }
+
+    func events(limit: Int) async throws -> [CloudEvent] {
+        let query = [URLQueryItem(name: "limit", value: String(limit))]
+        let response = try await send("GET", "/v1/events", query: query)
+        return try decode(EventsResponse.self, from: response.data).events
+    }
+
+    func report(id: String?) async throws -> ReportResponse {
+        var query: [URLQueryItem] = []
+        if let id, !id.isEmpty { query.append(URLQueryItem(name: "id", value: id)) }
+        let response = try await send("GET", "/v1/report", query: query)
+        return try decode(ReportResponse.self, from: response.data)
+    }
+
+    /// 200 = started; 409 = refused with an Arabic reason (already running, drive E missing).
+    func startBackup() async throws -> (started: Bool, message: String?) {
+        let response = try await send("POST", "/v1/backup", acceptedCodes: [409])
+        let result = (try? JSONDecoder().decode(BackupStartResult.self, from: response.data)) ?? BackupStartResult()
+        if response.code == 409 { return (false, result.message) }
+        return (result.started ?? true, result.message)
+    }
+
+    func unpair() async throws {
+        _ = try await send("POST", "/v1/unpair")
+    }
+
+    // MARK: Plumbing
+
+    private func send(
+        _ method: String,
+        _ path: String,
+        query: [URLQueryItem] = [],
+        body: [String: String]? = nil,
+        authorized: Bool = true,
+        acceptedCodes: Set<Int> = []
+    ) async throws -> (data: Data, code: Int) {
+        guard baseURL.scheme?.lowercased() == "https",
+              var components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false) else {
+            throw APIError.invalidServer
+        }
+        var basePath = components.path
+        while basePath.hasSuffix("/") { basePath.removeLast() }
+        components.path = basePath + path
+        components.queryItems = query.isEmpty ? nil : query
+        guard let url = components.url else { throw APIError.invalidServer }
+
+        var request = URLRequest(url: url)
+        request.httpMethod = method
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        if authorized, let token {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+        if method != "GET" {
+            request.httpBody = try? JSONSerialization.data(withJSONObject: body ?? [String: String]())
+            request.setValue("application/json; charset=utf-8", forHTTPHeaderField: "Content-Type")
+        }
+
+        let result: (Data, URLResponse)
+        do {
+            result = try await Self.session.data(for: request)
+        } catch {
+            throw Self.map(error)
+        }
+        guard let http = result.1 as? HTTPURLResponse else { throw APIError.badResponse }
+        let code = http.statusCode
+        if (200..<300).contains(code) || acceptedCodes.contains(code) {
+            return (result.0, code)
+        }
+        let message = Self.serverMessage(in: result.0)
+        switch code {
+        case 401: throw APIError.unauthorized(message)
+        case 429: throw APIError.rateLimited(message)
+        case 502, 503, 504, 520...530: throw APIError.unreachable
+        default: throw APIError.server(code, message)
+        }
+    }
+
+    private func decode<T: Decodable>(_ type: T.Type, from data: Data) throws -> T {
+        do {
+            return try JSONDecoder().decode(T.self, from: data)
+        } catch {
+            throw APIError.badResponse
+        }
+    }
+
+    static func serverMessage(in data: Data) -> String? {
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        for key in ["error", "message"] {
+            if let text = object[key] as? String, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                return text
+            }
+        }
+        return nil
+    }
+
+    /// Turns any thrown error into an `APIError`.
+    static func map(_ error: Error) -> APIError {
+        if let apiError = error as? APIError { return apiError }
+        if error is CancellationError { return .cancelled }
+        if let urlError = error as? URLError {
+            switch urlError.code {
+            case .cancelled:
+                return .cancelled
+            case .notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff:
+                return .offline
+            default:
+                return .unreachable
+            }
+        }
+        if error is DecodingError { return .badResponse }
+        return .unreachable
+    }
+}

@@ -1,0 +1,8 @@
+*.xcodeproj/
+build/
+out/
+DerivedData/
+.DS_Store
+build.log
+build-sim.log
+.claude/

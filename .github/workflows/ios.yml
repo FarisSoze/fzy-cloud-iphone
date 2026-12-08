@@ -1,0 +1,83 @@
+# Builds the iPhone app on GitHub's Macs. Started by hand only (Actions tab -> "iPhone build" -> Run workflow, or `gh workflow run ios.yml`).
+# Output: an UNSIGNED .ipa (sign it yourself) + simulator screenshots of every screen in demo mode, day and night.
+# Tick "release" to also publish the .ipa as the latest GitHub release (stable link: releases/latest/download/fzy-cloud-unsigned.ipa).
+name: iPhone build
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Publish the IPA as the latest release
+        type: boolean
+        default: false
+      screens:
+        description: Take simulator screenshots
+        type: boolean
+        default: true
+permissions:
+  contents: write
+concurrency:
+  group: ios
+  cancel-in-progress: true
+jobs:
+  ios:
+    runs-on: macos-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - name: Newest Xcode on the runner
+        run: |
+          ls -d /Applications/Xcode*.app
+          XC=$(ls -d /Applications/Xcode_*.app 2>/dev/null | grep -v -i -E "beta|_rc" | sort -t_ -k2 -V | tail -1)
+          [ -n "$XC" ] && sudo xcode-select -s "$XC"
+          xcodebuild -version
+          xcrun simctl list runtimes | grep -i ios || true
+      - name: Version and build number (from the commit time, always increasing)
+        run: |
+          echo "BUILD_NUMBER=$(( ($(git log -1 --format=%ct) - 1793491200) / 60 ))" >> "$GITHUB_ENV"
+          echo "APP_VERSION=$(tr -d ' \r\n' < VERSION)" >> "$GITHUB_ENV"
+      - name: Make the Xcode project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+      - name: Archive without code signing
+        run: sh scripts/ipa.sh fzy-cloud-unsigned.ipa
+      - name: Simulator screenshots (demo data, no network)
+        if: inputs.screens
+        run: sh scripts/screens.sh
+      - name: Accessibility audit and crash check (UI tests in the simulator)
+        if: inputs.screens
+        run: sh scripts/a11y.sh
+      - uses: actions/upload-artifact@v4
+        if: inputs.screens
+        with:
+          name: a11y
+          path: |
+            out/a11y.txt
+            out/a11y-tail.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fzy-cloud-ipa
+          path: out/fzy-cloud-unsigned.ipa
+      - uses: actions/upload-artifact@v4
+        if: inputs.screens
+        with:
+          name: screens
+          path: out/screens/*.png
+      - name: Publish the release
+        if: inputs.release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v$APP_VERSION-$BUILD_NUMBER"
+          gh release create "$TAG" out/fzy-cloud-unsigned.ipa --title "Fzy Cloud $APP_VERSION ($BUILD_NUMBER)" \
+            --notes "Unsigned iPhone build. Sign it with your own certificate before installing." --latest
+      - name: Keep the error lines when the build fails
+        if: failure()
+        run: |
+          { [ -f build.log ] && (grep -nE "error:|fatal|ARCHIVE FAILED" -B2 -A4 build.log || tail -n 200 build.log); [ -f build-sim.log ] && (grep -nE "error:" -B2 -A4 build-sim.log || tail -n 120 build-sim.log); } > errors.txt 2>&1 || true
+          cat errors.txt
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: errors
+          path: errors.txt
