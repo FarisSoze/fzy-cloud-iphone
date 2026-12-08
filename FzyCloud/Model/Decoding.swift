@@ -37,11 +37,12 @@ extension KeyedDecodingContainer where K == JSONKey {
         return nil
     }
 
+    /// Only finite values below 1e18 (no "inf", "nan" or absurd sizes), so the formatters can always turn them into Int.
     func double(_ key: JSONKey) -> Double? {
-        if let value = try? decodeIfPresent(Double.self, forKey: key) { return value.isFinite ? value : nil }
+        if let value = try? decodeIfPresent(Double.self, forKey: key) { return value.isFinite && abs(value) < 1e18 ? value : nil }
         if let value = try? decodeIfPresent(Int64.self, forKey: key) { return Double(value) }
         if let text = try? decodeIfPresent(String.self, forKey: key) {
-            return Double(text.trimmingCharacters(in: .whitespacesAndNewlines))
+            return Double(text.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap { $0.isFinite && abs($0) < 1e18 ? $0 : nil }
         }
         return nil
     }

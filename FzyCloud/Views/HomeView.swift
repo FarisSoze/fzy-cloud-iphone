@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// الرئيسية: status header, app tiles, backup, storage, photos and a small footer.
+/// الرئيسية: status header, app icons, backup, storage, photos and a small footer.
 struct HomeView: View {
     @Environment(AppModel.self) private var model
     private let backupAnchor = "home-backup-card"
@@ -12,7 +12,7 @@ struct HomeView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 28) {
                         StatusHeader(state: model.header) {
-                            Task { await model.refresh() }
+                            await model.refresh()
                         }
 
                         AppsSection(tiles: model.appTiles)
@@ -21,19 +21,23 @@ struct HomeView: View {
                             .id(backupAnchor)
 
                         if let status = model.status {
+                            // While the PC is not answering these are the last values it sent: said in words (and with
+                            // grey bars), at full contrast, never as live.
                             let isLive = model.isLive
-                            // While the PC is not answering these are the last values it sent: shown faded, never as live.
-                            Group {
-                                StorageSection(f: status.drives.f, e: status.drives.e)
-                                if let photos = status.photos {
-                                    PhotosSection(photos: photos)
-                                }
-                                HomeFooter(status: status, isLive: isLive)
+                            StorageSection(
+                                f: status.drives.f,
+                                e: status.drives.e,
+                                isLive: isLive,
+                                updated: model.lastUpdated,
+                                attached: status.backup?.attached
+                            )
+                            if let photos = status.photos {
+                                PhotosSection(photos: photos, isLive: isLive)
                             }
-                            .opacity(isLive ? 1 : 0.55)
+                            HomeFooter(status: status, isLive: isLive)
                         }
                     }
-                    .padding(.horizontal, 20)
+                    .padding(.horizontal, 16)
                     .padding(.top, 8)
                     .padding(.bottom, 36)
                 }
@@ -68,12 +72,12 @@ struct HomeView: View {
 // MARK: - Header
 
 extension StatusTone {
-    /// The state's shape, so it reads without colour too.
+    /// The state's shape, so it reads without colour too (the same shapes as in Events and the banners).
     var symbol: String {
         switch self {
         case .good: return "checkmark.circle.fill"
-        case .warning: return "exclamationmark.circle.fill"
-        case .bad: return "xmark.circle.fill"
+        case .warning: return "exclamationmark.triangle.fill"
+        case .bad: return "xmark.octagon.fill"
         case .neutral: return "minus.circle.fill"
         }
     }
@@ -81,8 +85,17 @@ extension StatusTone {
 
 struct StatusHeader: View {
     let state: HeaderState
-    var onRetry: (() -> Void)? = nil
+    var onRetry: (() async -> Void)?
+    @State private var retrying = false
+    /// The status symbol leads the header and grows with Dynamic Type.
+    @ScaledMetric(relativeTo: .largeTitle) private var glyphSize: CGFloat = 44
     @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// Written out so the view never depends on a synthesized initializer (like BackupCard).
+    init(state: HeaderState, onRetry: (() async -> Void)? = nil) {
+        self.state = state
+        self.onRetry = onRetry
+    }
 
     var body: some View {
         let layout = typeSize.isAccessibilitySize
@@ -91,28 +104,30 @@ struct StatusHeader: View {
 
         VStack(alignment: .leading, spacing: 12) {
             layout {
-                Image("BrandMark")
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 64, height: 64)
-                    .accessibilityHidden(true)
+                Group {
+                    if state.loading {
+                        ProgressView()
+                            .controlSize(.large)
+                    } else {
+                        Image(systemName: state.tone.symbol)
+                            .font(.system(size: glyphSize))
+                            .symbolRenderingMode(.palette)
+                            .foregroundStyle(.white, state.tone.color)
+                            .contentTransition(.symbolEffect(.replace))
+                    }
+                }
+                .frame(width: glyphSize, height: glyphSize)
+                .accessibilityHidden(true)
 
                 VStack(alignment: .leading, spacing: 6) {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Image(systemName: state.tone.symbol)
-                            .font(.title3)
-                            .foregroundStyle(state.tone.color)
-                            .contentTransition(.symbolEffect(.replace))
-                            .accessibilityHidden(true)
-                        Text(state.title)
-                            .font(.title2.weight(.bold))
-                            .fixedSize(horizontal: false, vertical: true)
-                            .contentTransition(.opacity)
-                    }
+                    Text(state.title)
+                        .font(.title.weight(.bold))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .contentTransition(.opacity)
                     if let subtitle = state.subtitle {
                         Text(subtitle)
                             .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.secondaryText)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -121,9 +136,26 @@ struct StatusHeader: View {
             .accessibilityElement(children: .combine)
 
             if state.canRetry, let onRetry {
-                Button("جرّب مرة ثانية", action: onRetry)
-                    .buttonStyle(.bordered)
-                    .cardButtonShape()
+                // A spinner until the answer (or the 20 s timeout) is in, so a tap never looks dead.
+                Button {
+                    guard !retrying else { return }
+                    retrying = true
+                    Task {
+                        await onRetry()
+                        retrying = false
+                    }
+                } label: {
+                    HStack(spacing: 8) {
+                        if retrying {
+                            ProgressView()
+                        }
+                        Text(retrying ? "يجيب الحالة…" : "جرّب مرة ثانية")
+                    }
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
+                .cardButtonShape()
+                .disabled(retrying)
             }
         }
         .padding(.top, 8)
@@ -137,17 +169,20 @@ struct AppsSection: View {
     let tiles: [AppTileInfo]
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    private var columns: [GridItem] {
-        let column = GridItem(.flexible(), spacing: 12)
-        return typeSize.isAccessibilitySize ? [column] : [column, column]
-    }
-
     var body: some View {
+        // One row of four icons, like a row on the Home Screen; two rows of two at accessibility text sizes.
+        // Plain rows, not a lazy grid, so every tile stays in the accessibility tree.
+        let perRow = typeSize.isAccessibilitySize ? 2 : 4
+
         VStack(alignment: .leading, spacing: 12) {
             SectionTitle("التطبيقات")
-            LazyVGrid(columns: columns, spacing: 12) {
-                ForEach(tiles) { tile in
-                    AppTile(tile: tile)
+            VStack(spacing: 16) {
+                ForEach(Array(stride(from: 0, to: tiles.count, by: perRow)), id: \.self) { start in
+                    HStack(alignment: .top, spacing: 8) {
+                        ForEach(tiles[start..<min(start + perRow, tiles.count)]) { tile in
+                            AppTile(tile: tile)
+                        }
+                    }
                 }
             }
         }
@@ -155,24 +190,24 @@ struct AppsSection: View {
 }
 
 extension TileState {
-    /// Spoken by VoiceOver after the app's name.
+    /// Spoken by VoiceOver after the app's name (the names are feminine plurals: الصور، الملفات، كلمات السر، الأوراق).
     var spokenText: String {
         switch self {
-        case .up: return "شغّال"
-        case .down: return "واقف"
-        case .unknown: return "حالته مو معروفة"
+        case .up: return "شغّالة"
+        case .down: return "واقفة"
+        case .unknown: return "حالتها مو معروفة"
         case .cloudOff: return "السحابة طافية بطلبك"
-        case .backupPause: return "واقف مؤقتاً للنسخ"
+        case .backupPause: return "واقفة مؤقتاً للنسخ"
         }
     }
 
-    /// Written under the name when it matters, so a stopped app never relies on the dot's colour alone.
+    /// Written under the name when it matters, so a stopped app never relies on the badge's colour alone.
     var caption: String? {
         switch self {
         case .up, .unknown: return nil
-        case .down: return "واقف"
-        case .cloudOff: return "طافي"
-        case .backupPause: return "واقف مؤقتاً للنسخ"
+        case .down: return "واقفة"
+        case .cloudOff: return "طافية"
+        case .backupPause: return "واقفة مؤقتاً للنسخ"
         }
     }
 
@@ -187,6 +222,8 @@ extension TileState {
 
 struct AppTile: View {
     let tile: AppTileInfo
+    /// The badge on the icon grows with Dynamic Type.
+    @ScaledMetric(relativeTo: .footnote) var badgeSize: CGFloat = 18
 
     var body: some View {
         let app = tile.app
@@ -194,39 +231,35 @@ struct AppTile: View {
         Button {
             AppLauncher.open(app, web: tile.url)
         } label: {
-            VStack(spacing: 12) {
-                AppIconImage(name: app.imageName, size: 60)
+            VStack(spacing: 8) {
+                AppIconImage(name: app.imageName, size: 62)
                     .opacity(tile.state == .cloudOff ? 0.45 : 1)
-                VStack(spacing: 2) {
-                    HStack(spacing: 4) {
-                        TileIndicator(state: tile.state)
-                        Text(app.title)
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(.primary)
-                            .lineLimit(2)
-                            .multilineTextAlignment(.center)
+                    .overlay(alignment: .topTrailing) {
+                        badge
                     }
-                    if let caption = tile.state.caption {
-                        Text(caption)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
-                    }
+                Text(app.title)
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(.primary)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
+                if let caption = tile.state.caption {
+                    Text(caption)
+                        .font(.caption2)
+                        .foregroundStyle(Color.secondaryText)
+                        .multilineTextAlignment(.center)
                 }
             }
-            .frame(maxWidth: .infinity, minHeight: 120)
-            .padding(.vertical, 6)
-            .background(Color.cardBackground, in: .rect(cornerRadius: 22, style: .continuous))
-            .contentShape(.rect(cornerRadius: 22, style: .continuous))
+            .frame(maxWidth: .infinity, alignment: .top)
+            .contentShape(.rect)
         }
         .buttonStyle(PressableButtonStyle())
-        .contentShape(.contextMenuPreview, .rect(cornerRadius: 22, style: .continuous))
+        .contentShape(.contextMenuPreview, .rect(cornerRadius: 16, style: .continuous))
         .contextMenu {
             if let url = tile.url {
                 Button("افتح في Safari", systemImage: "safari") {
                     AppLauncher.open(url)
                 }
-                Button("نسخ الرابط", systemImage: "doc.on.doc") {
+                Button("انسخ الرابط", systemImage: "doc.on.doc") {
                     AppLauncher.copyLink(url)
                 }
             }
@@ -238,32 +271,48 @@ struct AppTile: View {
         }
         .accessibilityLabel("\(app.title)، \(tile.state.spokenText)")
         .accessibilityHint(tile.installed ? "يفتح تطبيق \(app.appName)" : tile.url != nil ? "يفتح الموقع في Safari" : "يفتح صفحة التطبيق في App Store")
-    }
-}
-
-/// The small state mark on a tile: a dot, or a symbol when the app is down (and for every state when
-/// "Differentiate Without Colour" is on).
-private struct TileIndicator: View {
-    let state: TileState
-    @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
-
-    private var symbol: String? {
-        switch state {
-        case .down: return "xmark.circle.fill"
-        case .up: return differentiateWithoutColor ? "checkmark.circle.fill" : nil
-        case .unknown: return differentiateWithoutColor ? "minus.circle.fill" : nil
-        case .cloudOff, .backupPause: return differentiateWithoutColor ? "pause.circle.fill" : nil
+        // The long-press actions, reachable with VoiceOver too (the Actions rotor).
+        .accessibilityActions {
+            if let url = tile.url {
+                Button("افتح في Safari") {
+                    AppLauncher.open(url)
+                }
+                Button("انسخ الرابط") {
+                    AppLauncher.copyLink(url)
+                }
+            }
+            if !tile.installed {
+                Button("نزّل التطبيق") {
+                    AppLauncher.openStore(app)
+                }
+            }
         }
     }
 
-    var body: some View {
-        if let symbol {
+    /// A small mark on the icon, only when something is off: the app stopped, or paused for the nightly backup.
+    @ViewBuilder
+    private var badge: some View {
+        if let symbol = badgeSymbol {
             Image(systemName: symbol)
-                .font(.caption)
-                .foregroundStyle(state.color)
+                .font(.system(size: badgeSize, weight: .semibold))
+                .symbolRenderingMode(.palette)
+                .foregroundStyle(.white, tile.state.color)
+                .background {
+                    // A ring of the page colour, so the badge stands clear of the icon.
+                    Circle()
+                        .fill(Color.groupedBackground)
+                        .padding(-2)
+                }
+                .padding(-5)
                 .accessibilityHidden(true)
-        } else {
-            StatusDot(color: state.color, size: 7)
+        }
+    }
+
+    private var badgeSymbol: String? {
+        switch tile.state {
+        case .down: return "xmark.circle.fill"
+        case .backupPause: return "pause.circle.fill"
+        case .up, .unknown, .cloudOff: return nil
         }
     }
 }
@@ -283,14 +332,26 @@ extension DriveInfo {
 struct StorageSection: View {
     let f: DriveInfo?
     let e: DriveInfo?
+    /// False while the PC is not answering: the numbers are the last ones it sent.
+    var isLive = true
+    /// When those numbers arrived.
+    var updated: Date? = nil
+    /// Drive E as the backup card sees it (`backup.attached`).
+    var attached: Bool? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             SectionTitle("التخزين")
+            if !isLive {
+                Label("هذي آخر أرقام وصلت من الكمبيوتر، \(Fmt.relative(updated))", systemImage: "clock.arrow.circlepath")
+                    .font(.footnote)
+                    .foregroundStyle(Color.secondaryText)
+                    .padding(.horizontal, 4)
+            }
             Card(spacing: 16) {
-                StorageRow(name: "قرص السحابة", letter: "F", info: f)
+                StorageRow(name: "قرص السحابة", letter: "F", info: f, isLive: isLive)
                 Divider()
-                StorageRow(name: "قرص النسخ", letter: "E", info: e)
+                StorageRow(name: "قرص النسخ", letter: "E", info: e, isLive: isLive, attached: attached)
             }
         }
     }
@@ -300,9 +361,15 @@ struct StorageRow: View {
     let name: String
     let letter: String
     let info: DriveInfo?
+    /// False while the PC is not answering: a grey bar, and VoiceOver says it is the last value.
+    var isLive = true
+    /// Drive E as the backup card sees it; tells "unplugged" apart from "no numbers".
+    var attached: Bool? = nil
+    @Environment(\.dynamicTypeSize) private var typeSize
 
-    /// Drive E without data is the backup drive unplugged (the backup card's word for it).
-    private var missingText: String { letter == "E" ? "مو موصول" : "مو متاح" }
+    /// No numbers for the drive: "مو موصول" only when the backup card also says drive E is unplugged (the PC can send no
+    /// numbers for a drive that is there), otherwise "مو متاح".
+    private var missingText: String { letter == "E" && attached == false ? "مو موصول" : "مو متاح" }
 
     private var amountText: String {
         guard let info, info.total != nil else { return missingText }
@@ -316,48 +383,43 @@ struct StorageRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            // One line when it fits; at large text sizes the amount moves under the name instead of breaking.
-            ViewThatFits(in: .horizontal) {
+            // One line; at accessibility text sizes the amount moves under the name instead of breaking.
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 4) {
+                    nameLabel
+                    amountLabel
+                }
+            } else {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     nameLabel
                     Spacer(minLength: 8)
                     amountLabel
                 }
-                VStack(alignment: .leading, spacing: 4) {
-                    nameLabel
-                    amountLabel
-                }
             }
             if let fraction = info?.fraction {
-                CapacityBar(fraction: fraction, tint: info?.tint ?? .accentColor)
+                CapacityBar(fraction: fraction, tint: isLive ? (info?.tint ?? .accentColor) : Color(uiColor: .systemGray3))
             }
             if let free = info?.freeBytes {
                 Text("فاضي \(Fmt.bytes(free))")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.secondaryText)
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(accessibilityText)
+        .accessibilityLabel(isLive ? accessibilityText : accessibilityText + "، آخر قيمة وصلت")
     }
 
+    /// "قرص السحابة (F)", written the same way as on the backup card and in the report.
     private var nameLabel: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(name)
-                .font(.subheadline.weight(.semibold))
-            Text(verbatim: letter)
-                .font(.caption.weight(.bold))
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 7)
-                .padding(.vertical, 2)
-                .background(.quaternary, in: .capsule)
-        }
+        Text(verbatim: "\(name) (\(letter))")
+            .font(.subheadline.weight(.semibold))
     }
 
     private var amountLabel: some View {
         Text(amountText)
             .font(.subheadline.monospacedDigit())
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Color.secondaryText)
+            .fixedSize(horizontal: false, vertical: true)
             .contentTransition(.numericText())
     }
 }
@@ -387,6 +449,8 @@ struct CapacityBar: View {
 
 struct PhotosSection: View {
     let photos: PhotoStats
+    /// False while the PC is not answering: VoiceOver says these are the last numbers that arrived.
+    var isLive = true
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
@@ -399,11 +463,11 @@ struct PhotosSection: View {
             SectionTitle("الصور")
             Card(spacing: 14) {
                 layout {
-                    StatColumn(value: Fmt.count(photos.photos), label: "صورة")
+                    StatColumn(value: Fmt.count(photos.photos), label: "صورة", stale: !isLive)
                     if !stacked { Divider().frame(height: 36) }
-                    StatColumn(value: Fmt.count(photos.videos), label: "فيديو")
+                    StatColumn(value: Fmt.count(photos.videos), label: "فيديو", stale: !isLive)
                     if !stacked { Divider().frame(height: 36) }
-                    StatColumn(value: Fmt.bytes(photos.bytes), label: "حجم المكتبة")
+                    StatColumn(value: Fmt.bytes(photos.bytes), label: "حجم المكتبة", stale: !isLive)
                 }
             }
         }
@@ -413,6 +477,8 @@ struct PhotosSection: View {
 struct StatColumn: View {
     let value: String
     let label: String
+    /// The last value that arrived (the PC isn't answering); said by VoiceOver.
+    var stale = false
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
@@ -425,10 +491,11 @@ struct StatColumn: View {
                 .contentTransition(.numericText())
             Text(label)
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.secondaryText)
         }
         .frame(maxWidth: .infinity, alignment: large ? .leading : .center)
         .accessibilityElement(children: .combine)
+        .accessibilityValue(stale ? "آخر قيمة وصلت" : "")
     }
 }
 
@@ -440,19 +507,15 @@ struct HomeFooter: View {
     let isLive: Bool
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    private var columns: [GridItem] {
-        let column = GridItem(.flexible(), spacing: 12, alignment: .topLeading)
-        return typeSize.isAccessibilitySize ? [column] : [column, column]
-    }
-
     private var ramText: String {
         guard isLive, let ram = status.ram, ram.used != nil || ram.total != nil else { return "—" }
         return Fmt.ltr("\(Fmt.bytes(ram.used)) / \(Fmt.bytes(ram.total))")
     }
 
+    /// The cloud's share of the memory. The PC sends 0 when it doesn't know: then nothing.
     private var ramDetail: String? {
-        guard isLive, let cloud = status.ram?.cloud else { return nil }
-        return "السحابة \(Fmt.bytes(cloud))"
+        guard isLive, let cloud = status.ram?.cloud, cloud > 0 else { return nil }
+        return "منها للسحابة \(Fmt.bytes(cloud))"
     }
 
     private var netText: String {
@@ -460,20 +523,50 @@ struct HomeFooter: View {
         return Fmt.ltr("↓ \(Fmt.speed(net.down))  ↑ \(Fmt.speed(net.up)) Mbps")
     }
 
+    /// The network speed as VoiceOver should say it (no arrow names, no "M b p s").
+    private var netSpoken: String? {
+        guard isLive, let net = status.net else { return nil }
+        return "تنزيل \(Fmt.speed(net.down))، رفع \(Fmt.speed(net.up)) ميجابت بالثانية"
+    }
+
     var body: some View {
-        LazyVGrid(columns: columns, alignment: .leading, spacing: 16) {
-            FooterItem(symbol: "memorychip", title: "الذاكرة", value: ramText, detail: ramDetail)
-            FooterItem(symbol: "arrow.up.arrow.down", title: "الشبكة الحين", value: netText, detail: nil)
-            FooterItem(
-                symbol: "arrow.down.circle",
-                title: "تحديثات جاهزة",
-                value: status.updates > 0 ? String(status.updates) : "ما فيه",
-                detail: nil
-            )
-            FooterItem(symbol: "desktopcomputer", title: "وضع الكمبيوتر", value: Fmt.mode(status.mode), detail: nil)
+        let memoryItem = FooterItem(symbol: "memorychip", title: "الذاكرة", value: ramText, detail: ramDetail)
+        let networkItem = FooterItem(
+            symbol: "arrow.up.arrow.down",
+            title: "الشبكة الحين",
+            value: netText,
+            detail: nil,
+            spokenValue: netSpoken
+        )
+        let updatesItem = FooterItem(
+            symbol: "arrow.down.circle",
+            title: "تحديثات للتطبيقات",
+            value: status.updates > 0 ? String(status.updates) : "ما فيه",
+            detail: nil
+        )
+        let modeItem = FooterItem(symbol: "desktopcomputer", title: "وضع الكمبيوتر", value: Fmt.mode(status.mode), detail: nil)
+
+        // Two items per row; one per row at accessibility text sizes.
+        VStack(alignment: .leading, spacing: 16) {
+            if typeSize.isAccessibilitySize {
+                memoryItem
+                networkItem
+                updatesItem
+                modeItem
+            } else {
+                HStack(alignment: .top, spacing: 12) {
+                    memoryItem
+                    networkItem
+                }
+                HStack(alignment: .top, spacing: 12) {
+                    updatesItem
+                    modeItem
+                }
+            }
         }
         .padding(16)
-        .background(Color.cardBackground.opacity(0.6), in: .rect(cornerRadius: 22, style: .continuous))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.cardBackground.opacity(0.6), in: .rect(cornerRadius: CardStyle.radius, style: .continuous))
     }
 }
 
@@ -482,6 +575,8 @@ struct FooterItem: View {
     let title: String
     let value: String
     let detail: String?
+    /// What VoiceOver says instead of `value` when the written form reads badly (arrows, "Mbps").
+    var spokenValue: String? = nil
     /// Grows with Dynamic Type, like the symbol in it.
     @ScaledMetric(relativeTo: .footnote) var iconWidth: CGFloat = 18
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -497,7 +592,7 @@ struct FooterItem: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.secondaryText)
                 Text(value)
                     .font(.footnote.weight(.semibold).monospacedDigit())
                     .lineLimit(large ? nil : 1)
@@ -506,12 +601,21 @@ struct FooterItem: View {
                 if let detail {
                     Text(detail)
                         .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.secondaryText)
                 }
             }
             Spacer(minLength: 0)
         }
-        .accessibilityElement(children: .combine)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+        .accessibilityValue(spokenText)
+    }
+
+    /// What VoiceOver says after the title: the value (or its spoken form), then the detail line.
+    private var spokenText: String {
+        let parts: [String?] = [spokenValue ?? value, detail]
+        return parts.compactMap { $0 }.joined(separator: "، ")
     }
 }
 

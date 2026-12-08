@@ -84,6 +84,7 @@ enum AppLauncher {
 
     static func copyLink(_ url: URL) {
         UIPasteboard.general.string = url.absoluteString
+        UIAccessibility.post(notification: .announcement, argument: "تم نسخ الرابط")
     }
 
     static var isNtfyInstalled: Bool {

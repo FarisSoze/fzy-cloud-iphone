@@ -5,7 +5,7 @@ extension EventKind {
     var symbol: String {
         switch self {
         case .ok: return "checkmark.circle.fill"
-        case .info: return "info.circle"
+        case .info: return "info.circle.fill"
         case .warn: return "exclamationmark.triangle.fill"
         case .bad: return "xmark.octagon.fill"
         }
@@ -71,6 +71,10 @@ struct EventDay: Identifiable, Equatable {
 /// الأحداث
 struct EventsView: View {
     @Environment(AppModel.self) private var model
+    @State private var refreshing = false
+
+    /// Written out so the view never depends on a synthesized initializer (like BackupCard).
+    init() {}
 
     var body: some View {
         NavigationStack {
@@ -85,6 +89,14 @@ struct EventsView: View {
     private var content: some View {
         if !model.eventDays.isEmpty {
             List {
+                // The last refresh failed: say so, so the events below don't pass for current ones.
+                if let error = model.eventsError {
+                    Section {
+                        NoticeBanner(text: error.message + " هذي آخر أحداث وصلت.", tone: .warning)
+                            .listRowBackground(Color.clear)
+                            .listRowInsets(EdgeInsets())
+                    }
+                }
                 ForEach(model.eventDays) { day in
                     Section {
                         ForEach(day.events) { event in
@@ -93,6 +105,7 @@ struct EventsView: View {
                     } header: {
                         Text(day.title)
                             .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Color.secondaryText)
                             .textCase(nil)
                     }
                 }
@@ -109,11 +122,24 @@ struct EventsView: View {
             } description: {
                 Text("أول ما يصير شي على الكمبيوتر بيطلع هنا.")
             } actions: {
-                Button("تحديث") {
-                    Task { await model.refresh() }
+                Button {
+                    guard !refreshing else { return }
+                    refreshing = true
+                    Task {
+                        await model.refresh()
+                        refreshing = false
+                    }
+                } label: {
+                    HStack(spacing: 8) {
+                        if refreshing {
+                            ProgressView()
+                        }
+                        Text("تحديث")
+                    }
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.large)
+                .disabled(refreshing)
             }
         } else {
             ProgressView()
@@ -149,7 +175,7 @@ struct EventRow: View {
                 if let timeText {
                     Text(timeText)
                         .font(.footnote.monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.secondaryText)
                 }
             }
             Spacer(minLength: 0)

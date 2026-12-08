@@ -12,6 +12,8 @@ xcrun simctl boot "$DEVICE" || true
 xcrun simctl bootstatus "$DEVICE" -b
 xcrun simctl status_bar "$DEVICE" override --time "9:41" --batteryState charged --batteryLevel 100 --cellularBars 4 || true
 xcrun simctl install "$DEVICE" "$APP"
+# A demo pairing link on the clipboard, so the welcome shot shows the paste button (it only shows when there is text).
+printf '%s' 'fzycloud://pair?s=https%3A%2F%2Fcloud.example.com&c=DEMO' | xcrun simctl pbcopy "$DEVICE" || true
 BUNDLE=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist")
 # Takes a screenshot once the app has drawn. The launch screen is one plain color, so its PNG is tiny
 # (about 78 KB); a real screen is well over 200 KB. A small file means "not drawn yet": wait and retake.
@@ -28,7 +30,7 @@ shot() {
 xcrun simctl launch "$DEVICE" "$BUNDLE" -demo -screen home -AppleLanguages "(ar)" -AppleLocale ar_SA; sleep 12
 for LOOK in light dark; do
   xcrun simctl ui "$DEVICE" appearance $LOOK; sleep 3
-  for SCREEN in welcome home backup events report settings; do
+  for SCREEN in welcome home backup events report settings offline cloudoff problems; do
     xcrun simctl terminate "$DEVICE" "$BUNDLE" 2>/dev/null || true
     xcrun simctl launch "$DEVICE" "$BUNDLE" -demo -screen $SCREEN -AppleLanguages "(ar)" -AppleLocale ar_SA
     shot "$OUT/$SCREEN-$LOOK.png"

@@ -57,6 +57,10 @@ struct RootView: View {
             Text(model.pairingFailure ?? "")
         }
         .sensoryFeedback(.success, trigger: model.pairSuccessCount)
+        // The whole screen switches to the tabs: VoiceOver hears why.
+        .onChange(of: model.pairSuccessCount) {
+            AccessibilityNotification.Announcement("تم ربط الجوال").post()
+        }
         .sensoryFeedback(trigger: model.pairingFailure) { _, new in
             new == nil ? nil : SensoryFeedback.error
         }

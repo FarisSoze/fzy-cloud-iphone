@@ -56,6 +56,8 @@ final class AccessibilityAuditTests: XCTestCase {
     @MainActor func testEvents() throws { try audit("events") }
     @MainActor func testReport() throws { try audit("report") }
     @MainActor func testSettings() throws { try audit("settings") }
+    @MainActor func testOffline() throws { try audit("offline") }
+    @MainActor func testProblems() throws { try audit("problems") }
     @MainActor func testHomeLargeText() throws { try audit("home", largeText: true) }
     @MainActor func testEventsLargeText() throws { try audit("events", largeText: true) }
 

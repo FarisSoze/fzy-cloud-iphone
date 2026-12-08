@@ -13,6 +13,11 @@ enum LocalAlerts {
         }
     }
 
+    /// Notifications are turned off for this app in the iPhone Settings.
+    static func isDenied() async -> Bool {
+        await UNUserNotificationCenter.current().notificationSettings().authorizationStatus == .denied
+    }
+
     /// Posts alerts for new problems. Identifiers come from the events, so a repeated run replaces a notification
     /// instead of adding a second copy. The oldest goes first, so the newest ends up on top.
     static func post(_ events: [CloudEvent]) async {
@@ -20,10 +25,10 @@ enum LocalAlerts {
         let alerts = events.filter { $0.kind.isAlert }
         guard let newest = alerts.first else { return }
 
+        // iOS already shows the app's name and icon on every notification, so the title says what happened.
         if alerts.count > 3 {
             let content = UNMutableNotificationContent()
-            content.title = "Fzy Cloud"
-            content.subtitle = "فيه " + Fmt.counted(
+            content.title = "فيه " + Fmt.counted(
                 alerts.count,
                 one: "تنبيه جديد",
                 two: "تنبيهين جداد",
@@ -40,7 +45,7 @@ enum LocalAlerts {
 
         for event in alerts.reversed() {
             let content = UNMutableNotificationContent()
-            content.title = event.kind == .bad ? "مشكلة في Fzy Cloud" : "تنبيه من Fzy Cloud"
+            content.title = event.kind == .bad ? "مشكلة" : "تنبيه"
             content.body = event.text
             content.sound = .default
             content.userInfo = ["link": "fzycloud://events"]

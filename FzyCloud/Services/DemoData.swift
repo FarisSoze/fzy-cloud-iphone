@@ -64,7 +64,7 @@ enum DemoData {
             CloudEvent(id: "demo-1", time: now.addingTimeInterval(-12 * 60), kind: .ok,
                        text: "رجع الاتصال بالإنترنت بعد انقطاع قصير"),
             CloudEvent(id: "demo-2", time: now.addingTimeInterval(-55 * 60), kind: .warn,
-                       text: "الصور (Immich) تأخر في الرد شوي، ورجع طبيعي"),
+                       text: "تطبيق الصور (Immich) تأخر في الرد شوي، ورجع طبيعي"),
             CloudEvent(id: "demo-3", time: now.addingTimeInterval(-2 * 3600), kind: .info,
                        text: "فيه تحديث جاهز للأوراق (Paperless)"),
             CloudEvent(id: "demo-4", time: nightly.addingTimeInterval(146), kind: .ok,
@@ -76,17 +76,24 @@ enum DemoData {
             CloudEvent(id: "demo-7", time: at(daysAgo: 1, hour: 21, minute: 5), kind: .info,
                        text: "تشغّل وضع الألعاب، والسحابة طفت مؤقتاً"),
             CloudEvent(id: "demo-8", time: at(daysAgo: 2, hour: 14, minute: 5), kind: .bad,
-                       text: "كلمات السر (Vaultwarden) وقف 3 دقايق ورجع اشتغل لحاله"),
+                       text: "تطبيق كلمات السر (Vaultwarden) وقف 3 دقايق ورجع اشتغل لحاله"),
             CloudEvent(id: "demo-9", time: at(daysAgo: 2, hour: 4, minute: 44), kind: .ok,
                        text: "اكتملت النسخة الليلية")
         ]
         return list.sorted { ($0.time ?? .distantPast) > ($1.time ?? .distantPast) }
     }
 
+    /// A history entry the way the desktop writes it (Report.cs): each date in its own left-to-right isolate, and the
+    /// title is "تقرير الأسبوع " + range.
+    private static func ref(_ id: String, _ from: String, _ to: String, made: String) -> ReportRef {
+        let range = "\u{2066}\(from)\u{2069} – \u{2066}\(to)\u{2069}"
+        return ReportRef(id: id, range: range, made: made, title: "تقرير الأسبوع " + range)
+    }
+
     static let history: [ReportRef] = [
-        ReportRef(id: "2026-12-05", range: "\u{2066}29 Nov – 5 Dec\u{2069}", made: "2026-12-05T09:00:00", title: "تقرير الأسبوع"),
-        ReportRef(id: "2026-11-28", range: "\u{2066}22 – 28 Nov\u{2069}", made: "2026-11-28T09:00:00", title: "تقرير الأسبوع"),
-        ReportRef(id: "2026-11-21", range: "\u{2066}15 – 21 Nov\u{2069}", made: "2026-11-21T09:00:00", title: "تقرير الأسبوع")
+        ref("2026-12-05", "29 Nov", "5 Dec", made: "2026-12-05T09:00:00"),
+        ref("2026-11-28", "22 Nov", "28 Nov", made: "2026-11-28T09:00:00"),
+        ref("2026-11-21", "15 Nov", "21 Nov", made: "2026-11-21T09:00:00")
     ]
 
     static func report(id: String?) -> WeeklyReport {
@@ -97,15 +104,16 @@ enum DemoData {
         report.id = ref.id
         report.made = ref.made
         report.auto = true
-        report.title = "تقرير الأسبوع"
+        report.title = ref.title
         report.range = ref.range
+        // The desktop's lines, in its order and words (sizes in its GB format for the demo drives).
         report.lines = [
-            older ? "✅ 6 نسخ ليلية من 7، فاتت ليلة وحدة" : "✅ كل النسخ الليلية تمت (7 من 7)",
-            "📸 انضافت 412 صورة و38 فيديو",
-            "💾 قرص السحابة F: \u{2066}1.2 TB\u{2069} من \u{2066}1.8 TB\u{2069}",
-            "🗄️ قرص النسخ E يكفي تقريباً 30 أسبوع",
-            "⚠️ تنبيه واحد بسيط ومشكلة وحدة رجعت لحالها",
-            "⬆️ تحديث واحد جاهز"
+            "📸 انضاف 412 صورة و 38 فيديو",
+            older ? "💾 النسخ الاحتياطي: 6 من 7 أيام (ناقص \u{2066}24 Nov\u{2069})" : "💾 النسخ الاحتياطي: كل الأيام السبعة ✅",
+            "🗄️ قرص النسخ E: الفاضي \u{2066}1482 GB\u{2069} · زاد \u{2066}48 GB\u{2069} · يكفي تقريبًا 7 شهر",
+            "☁️ قرص السحابة F: الفاضي \u{2066}682 GB\u{2069} · زاد \u{2066}9.1 GB\u{2069} · يكفي تقريبًا 16 شهر",
+            "⚠️ صار 2 تنبيه هالأسبوع، آخرها: تطبيق الصور (Immich) تأخر في الرد شوي، ورجع طبيعي",
+            "⬆️ فيه تحديث جاهز لـ 1 برنامج"
         ]
         report.photos = ReportPhotos(total: 105_458, videos: 33_229, added: 412, videosAdded: 38)
         report.backups = ReportBackups(
@@ -125,12 +133,34 @@ enum DemoData {
             warn: 1,
             items: [
                 CloudEvent(id: "report-1", time: Date().addingTimeInterval(-55 * 60), kind: .warn,
-                           text: "الصور (Immich) تأخر في الرد شوي، ورجع طبيعي"),
+                           text: "تطبيق الصور (Immich) تأخر في الرد شوي، ورجع طبيعي"),
                 CloudEvent(id: "report-2", time: at(daysAgo: 2, hour: 14, minute: 5), kind: .bad,
-                           text: "كلمات السر (Vaultwarden) وقف 3 دقايق ورجع اشتغل لحاله")
+                           text: "تطبيق كلمات السر (Vaultwarden) وقف 3 دقايق ورجع اشتغل لحاله")
             ]
         )
         report.updates = 1
         return report
+    }
+
+    /// The demo with things wrong (`-screen problems`): the passwords app stopped, drive E unplugged, and this
+    /// morning's backup failed because of it.
+    static func withProblems(_ base: CloudStatus) -> CloudStatus {
+        var status = base
+        status.apps = status.apps.map { app in
+            app.id == CloudApp.pass.rawValue ? AppState(id: app.id, up: false, state: "exited", url: app.url) : app
+        }
+        status.summary = "تطبيق كلمات السر واقف"
+        status.healthy = false
+        status.backup?.attached = false
+        let filesAt = at(daysAgo: 2, hour: 4, minute: 41)
+        status.backup?.lastFiles?.at = filesAt
+        status.backup?.lastDocker?.at = filesAt.addingTimeInterval(146)
+        status.backup?.lastFail = BackupFailure(
+            at: at(daysAgo: 0, hour: 4, minute: 30),
+            text: nil,
+            reason: "قرص النسخ E غير موصول، فما بدأت النسخة."
+        )
+        status.drives.e = nil
+        return status
     }
 }

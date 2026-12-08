@@ -4,17 +4,26 @@ import UIKit
 // MARK: - Colours
 
 extension Color {
-    /// #30D158
-    static let statusGreen = Color(red: 48 / 255, green: 209 / 255, blue: 88 / 255)
-    /// #FF9F0A
-    static let statusAmber = Color(red: 1, green: 159 / 255, blue: 10 / 255)
-    /// #FF453A
-    static let statusRed = Color(red: 1, green: 69 / 255, blue: 58 / 255)
+    // System colours: each has its own light, dark and Increase Contrast variants.
+    static let statusGreen = Color(uiColor: .systemGreen)
+    static let statusAmber = Color(uiColor: .systemOrange)
+    static let statusRed = Color(uiColor: .systemRed)
     /// Amber for words, not dots: #FF9F0A in dark mode, a deeper #C93400 in light mode so it stays readable on white.
     static let statusAmberText = Color(uiColor: UIColor { traits in
         traits.userInterfaceStyle == .dark
             ? UIColor(red: 1, green: 159 / 255, blue: 10 / 255, alpha: 1)
             : UIColor(red: 201 / 255, green: 52 / 255, blue: 0, alpha: 1)
+    })
+    /// Grey for secondary words (times, sizes, footers) that stays readable: #6C6C70 in light mode (5.2:1 on white,
+    /// 4.7:1 on the grouped background), #545458 with Increase Contrast, the system's secondary label in dark mode.
+    /// Icons keep `.secondary`.
+    static let secondaryText = Color(uiColor: UIColor { traits in
+        if traits.userInterfaceStyle == .dark {
+            return UIColor.secondaryLabel.resolvedColor(with: traits)
+        }
+        return traits.accessibilityContrast == .high
+            ? UIColor(red: 84 / 255, green: 84 / 255, blue: 88 / 255, alpha: 1)
+            : UIColor(red: 108 / 255, green: 108 / 255, blue: 112 / 255, alpha: 1)
     })
     static let groupedBackground = Color(uiColor: .systemGroupedBackground)
     static let cardBackground = Color(uiColor: .secondarySystemGroupedBackground)
@@ -36,7 +45,18 @@ enum StatusTone: Equatable, Sendable {
 
 // MARK: - Building blocks
 
-/// Rounded card on the grouped background (continuous corners, radius 22).
+enum CardStyle {
+    /// Card corners: 22, and 26 on iOS 26 to match the system's own list sections there.
+    static var radius: CGFloat {
+        if #available(iOS 26, *) {
+            return 26
+        } else {
+            return 22
+        }
+    }
+}
+
+/// Rounded card on the grouped background (continuous corners, `CardStyle.radius`).
 struct Card<Content: View>: View {
     private let spacing: CGFloat
     private let content: Content
@@ -52,7 +72,7 @@ struct Card<Content: View>: View {
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.cardBackground, in: .rect(cornerRadius: 22, style: .continuous))
+        .background(Color.cardBackground, in: .rect(cornerRadius: CardStyle.radius, style: .continuous))
     }
 }
 
@@ -90,16 +110,17 @@ struct StatusDot: View {
     }
 }
 
-/// Icon, title and a value on the far side.
+/// Icon, title and a value on the far side; the value moves under the title at accessibility text sizes.
 struct InfoRow: View {
     let symbol: String
     let title: String
     let value: String
-    var valueColor: Color = .secondary
+    var valueColor: Color = Color.secondaryText
     /// Grows with Dynamic Type so a big symbol never spills into the title.
     @ScaledMetric(relativeTo: .subheadline) private var iconWidth: CGFloat = 22
+    @Environment(\.dynamicTypeSize) private var typeSize
 
-    init(symbol: String, title: String, value: String, valueColor: Color = .secondary) {
+    init(symbol: String, title: String, value: String, valueColor: Color = Color.secondaryText) {
         self.symbol = symbol
         self.title = title
         self.value = value
@@ -107,21 +128,54 @@ struct InfoRow: View {
     }
 
     var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: symbol)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .frame(width: iconWidth)
-                .accessibilityHidden(true)
-            Text(title)
-                .font(.subheadline)
-            Spacer(minLength: 8)
-            Text(value)
-                .font(.subheadline)
-                .foregroundStyle(valueColor)
-                .multilineTextAlignment(.trailing)
+        Group {
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 2) {
+                    Label {
+                        Text(title)
+                    } icon: {
+                        Image(systemName: symbol)
+                            .foregroundStyle(.secondary)
+                    }
+                    .font(.subheadline)
+                    Text(value)
+                        .font(.subheadline)
+                        .foregroundStyle(valueColor)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                HStack(spacing: 10) {
+                    Image(systemName: symbol)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .frame(width: iconWidth)
+                        .accessibilityHidden(true)
+                    Text(title)
+                        .font(.subheadline)
+                    Spacer(minLength: 8)
+                    Text(value)
+                        .font(.subheadline)
+                        .foregroundStyle(valueColor)
+                        .multilineTextAlignment(.trailing)
+                }
+            }
         }
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// A Form or List row: title, and its value on the far side in the readable secondary grey.
+struct ValueRow: View {
+    let title: String
+    let value: String
+
+    var body: some View {
+        LabeledContent {
+            Text(value)
+                .foregroundStyle(Color.secondaryText)
+        } label: {
+            Text(title)
+        }
     }
 }
 
@@ -187,6 +241,7 @@ struct AppIconImage: View {
         Image(name)
             .resizable()
             .scaledToFit()
+            .accessibilityIgnoresInvertColors()
             .frame(width: size, height: size)
             .overlay {
                 // Matches the corners already drawn into the PNGs (about 23.6 % of the side).

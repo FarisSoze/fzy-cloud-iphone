@@ -153,7 +153,13 @@ struct BackupState: Equatable, Sendable {
             if let text = failure.text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty { return text }
             return "فشلت آخر نسخة احتياطية."
         }
-        if let error = lastError?.trimmingCharacters(in: .whitespacesAndNewlines), !error.isEmpty { return error }
+        if let error = lastError?.trimmingCharacters(in: .whitespacesAndNewlines), !error.isEmpty {
+            // A Windows path ("logs\backup-now.log") can't be opened from the phone: say what to do instead.
+            if error.contains("\\") {
+                return "ما اكتملت آخر نسخة بدأتها بنفسك. جرّب «انسخ الآن» مرة ثانية، وإذا تكررت شوف التفاصيل في برنامج الكمبيوتر."
+            }
+            return error
+        }
         return nil
     }
 

@@ -58,7 +58,7 @@ The token never expires; keep it in the Keychain (`kSecAttrAccessibleAfterFirstU
 }
 ```
 Show `lastFail` only when it is newer than `lastFiles.at` (a later success clears it).
-`lastError` has no time: the phone remembers when it first saw the text and hides it once `lastFiles.at` is newer.
+`lastError` has no time: the phone remembers when it first saw the text (or, when this phone started that backup itself, its start time) and hides it once `lastFiles.at` is newer.
 The phone API runs through the same Cloudflare tunnel as the apps, so when the cloud is off or the PC is in gaming mode the phone usually
 gets no answer at all; it then shows "الكمبيوتر ما يرد" in grey, with what the last status said.
 A backup is "late" when `lastFiles.at` is older than 36 hours.
@@ -83,28 +83,28 @@ Removes this device on the PC. → `{"ok":true}`. Then delete the token locally.
 
 ## Screens (Arabic, RTL, Apple-like and calm; generous spacing; SF Pro / system font; no custom fonts)
 
-1. **Welcome / pairing** (no token): BrandMark image, title "Fzy Cloud", one line about what the app does, numbered steps:
-   افتح برنامج Fzy Cloud على الكمبيوتر ← الإعدادات ← «اربط آيفون» ← امسح الرمز بكاميرا الآيفون. A secondary paste action (the system `PasteButton`, so iOS shows no "Allow Paste" prompt, under the line "عندك رابط الربط منسوخ؟ الصقه من هنا") and a quiet "جرّب بالعرض التجريبي" (demo mode).
-   Pairing in progress / error states shown inline.
-2. **Home (الرئيسية)**: large status header (BrandMark + "كل شيء شغّال" / problem summary + a coloured status dot; "السحابة طافية بطلبك" when `cloudOff`; "الكمبيوتر ما يرد" when unreachable, with last-updated time).
-   - **Apps** grid 2×2: Immich (AppPhotos, "الصور"), Drive (AppDrive, "الملفات"), Vaultwarden (AppPass, "كلمات السر"), Paperless (AppPapers, "الأوراق"). Each tile: the icon image (it already has its own rounded tile), the name, a small up/down dot from `apps[]`. Tap opens the native app if installed (custom scheme via `canOpenURL`), else the website in Safari (`openURL`):
+1. **Welcome / pairing** (no token): BrandMark image, title "Fzy Cloud", one line about what the app does (الصور والملفات وكلمات السر والأوراق والنسخ الاحتياطي), numbered steps:
+   افتح برنامج Fzy Cloud على الكمبيوتر ← روح للإعدادات، قسم «تطبيق الآيفون» ← اضغط «اربط آيفون» ← امسح الرمز بكاميرا الآيفون، واضغط الرابط اللي يطلع على الشاشة. A secondary paste action (the system `PasteButton`, so iOS shows no "Allow Paste" prompt, under the line "عندك رابط الربط منسوخ؟ الصقه من هنا"), shown only when the clipboard holds text, and a quiet "جرّب بالعرض التجريبي" (demo mode).
+   Pairing in progress / error states shown inline (and spoken by VoiceOver).
+2. **Home (الرئيسية)**: large status header (a big status symbol + "كل شيء شغّال" / problem summary; "السحابة طافية بطلبك" when `cloudOff`; "الكمبيوتر ما يرد" when unreachable, with last-updated time; a spinner until the first status arrives).
+   - **Apps**: one row of four icons (two rows at accessibility text sizes) with their names; a small badge on the icon only when an app is stopped or paused for the backup. Immich (AppPhotos, "الصور"), Drive (AppDrive, "الملفات"), Vaultwarden (AppPass, "كلمات السر"), Paperless (AppPapers, "الأوراق"). Tap opens the native app if installed (custom scheme via `canOpenURL`), else the website in Safari (`openURL`):
      `apps[].url` from the status (kept between launches); until the PC has sent it, the built-in addresses
      Each website address comes from `apps[].url` (cached on the phone). Before the PC has answered once there is no address: a tap then opens the App Store page when the app is not installed.
      Native schemes (verified in each app's Info.plist; all four are in LSApplicationQueriesSchemes):
      photos → `immich://` (Immich, App Store id 1613945652), drive → `opencloud://` (OpenCloud, id 6743121005),
      pass → `bitwarden://` (Bitwarden, works with Vaultwarden, id 1137397744), papers → `x-paperless://v1/close_filter` (Swift Paperless, id 6448698521; a bare scheme shows an error banner there).
-     Long-press context menu on a tile: "افتح في Safari", "نسخ الرابط", and "نزّل التطبيق" (App Store link) when the app isn't installed.
+     Long-press context menu on a tile: "افتح في Safari", "انسخ الرابط", and "نزّل التطبيق" (App Store link) when the app isn't installed; the same actions are VoiceOver actions on the tile.
    - **Backup card** (AppBackup icon): last files backup + last Docker backup (relative time in Arabic, e.g. "اليوم 4:41 ص" / "أمس" / date), size, a status dot (green < 36 h, amber late, red failed), the failure reason if any, "النسخة الجاية" time, drive E attached or not.
-     Primary button **"انسخ الآن"** with a confirmation dialog; while running: progress style (indeterminate) + phase text, button disabled. Show the 409 message if refused.
+     Primary button **"انسخ الآن"** with a confirmation dialog; while running: the phase banner replaces the button; when the button is disabled, a line under it says why (phone offline, PC not answering, drive E unplugged). Show the 409 message if refused.
    - **Storage**: F and E as two capacity rows or rings (used/total, free).
    - **Photos**: counts (صور / فيديو) and library size.
    - Small footer: RAM in use, network now, updates ready count, PC mode.
    - Pull to refresh; auto refresh every 30 s while visible.
-3. **Events (الأحداث)**: list grouped by day (اليوم / أمس / date), each row an SF Symbol tinted by kind (ok: checkmark.circle.fill green, info: info.circle blue, warn: exclamationmark.triangle.fill orange, bad: xmark.octagon.fill red), text, time. Tab badge = number of `bad`/`warn` events newer than the last time the user opened this tab (stored in UserDefaults).
+3. **Events (الأحداث)**: list grouped by day (اليوم / أمس / date), each row an SF Symbol tinted by kind (ok: checkmark.circle.fill green, info: info.circle.fill blue, warn: exclamationmark.triangle.fill orange, bad: xmark.octagon.fill red), text, time. Tab badge = number of `bad`/`warn` events newer than the last time the user opened this tab (stored in UserDefaults).
 4. **Weekly report (التقرير)**: title + range, the `lines` as rows, backups nights as 7 small dots, problems list; history picker if more than one.
-5. **Settings (الإعدادات)** (from a toolbar button on Home, as a sheet): server, device name, "افصل هذا الجوال" (unpair, destructive, confirmation),
+5. **Settings (الإعدادات)** (from a toolbar button on Home, as a sheet): computer address, phone name, "افصل هذا الجوال" (unpair, destructive, confirmation),
    notifications section: explain that instant alerts come through the free **ntfy** app (server, user and topic from `notify` in the status — copy buttons; nothing is built in), and that tapping an alert opens Fzy Cloud on the events page; a button that opens the ntfy app (`ntfy://` if installed) or its App Store page (https://apps.apple.com/app/ntfy/id1625396347).
-   Toggle "تنبيهات احتياطية من التطبيق" (local notifications from background refresh, off by default).
+   Toggle "تنبيهات إضافية من التطبيق" (local notifications from background refresh, off by default).
    About: app version.
 
 ## Deep links
@@ -119,11 +119,13 @@ Launch argument `-demo` or the welcome button: fake data (healthy cloud, a few e
 `scripts/screens.sh` launches `-demo -screen <name>` with name = `welcome | home | backup | events | report | settings`:
 welcome shows the pairing screen even in demo; home = Home tab scrolled to top; backup = Home with a backup RUNNING (progress shown);
 events / report = those tabs; settings = Home with the Settings sheet open. Also `-AppleLanguages (ar)`. Demo mode never touches the Keychain or network.
+Three more for the states that are not healthy: offline = Home with the PC not answering (last status kept); cloudoff = the cloud turned off;
+problems = an app down, drive E unplugged and a failed backup.
 In demo mode (outside screenshots) show a small "عرض تجريبي" capsule and a way back to the welcome screen.
 
 ## Look
-- System backgrounds (`.systemGroupedBackground`), cards with continuous corner radius 22, soft separators, SF Symbols, `.contentTransition(.numericText())` for numbers, subtle spring animations, haptics (`.sensoryFeedback`) on backup start / pair success.
-- Accent = AccentColor (#0A84FF). Status colours: green #30D158, amber #FF9F0A, red #FF453A.
+- System backgrounds (`.systemGroupedBackground`), cards with continuous corner radius 22 (26 on iOS 26, like the system's list sections), soft separators, SF Symbols, `.contentTransition(.numericText())` for numbers, subtle spring animations, haptics (`.sensoryFeedback`) on backup start / pair success.
+- Accent = AccentColor (#005EBD light, #0A84FF dark, deeper with Increase Contrast). Status colours: system green, orange and red.
 - Numbers: Western digits (0-9), sizes as "523 GB" / "1.8 TB", isolated LTR inside Arabic text.
 - Dark and light mode both supported; images in the asset catalog already have day/night variants.
 - Accessibility: Dynamic Type, VoiceOver labels in Arabic on every icon-only control, 44 pt minimum hit targets.

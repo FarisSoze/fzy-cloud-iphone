@@ -221,8 +221,13 @@ struct PairLink: Equatable, Sendable {
         guard target == "pair" || components.path.lowercased().contains("pair") else { return nil }
         let items = components.queryItems ?? []
         guard let serverText = items.first(where: { $0.name == "s" })?.value,
-              let code = items.first(where: { $0.name == "c" })?.value?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !code.isEmpty,
+              let rawCode = items.first(where: { $0.name == "c" })?.value else { return nil }
+        // The PC's codes are base64url: keep only that part, so a period or bracket stuck to the link is never sent
+        // (a wrong code counts toward the PC's 15-minute block).
+        let code = String(rawCode.trimmingCharacters(in: .whitespacesAndNewlines).prefix(while: { character in
+            character.isASCII && (character.isLetter || character.isNumber || character == "-" || character == "_")
+        }))
+        guard !code.isEmpty,
               let server = URL(string: serverText.trimmingCharacters(in: .whitespacesAndNewlines)),
               server.scheme?.lowercased() == "https",
               let host = server.host, !host.isEmpty else { return nil }
@@ -236,8 +241,13 @@ struct PairLink: Equatable, Sendable {
         guard let start = trimmed.range(of: "fzycloud://", options: .caseInsensitive) else { return nil }
         let tail = trimmed[start.lowerBound...]
         let firstWord = tail.split(whereSeparator: { $0.isWhitespace || $0.isNewline }).first
-        let candidate = firstWord.map { String($0) } ?? String(tail)
+        let word = firstWord.map { String($0) } ?? String(tail)
+        let candidate = word.trimmingCharacters(in: Self.trailingPunctuation)
         guard let url = URL(string: candidate) else { return nil }
         self.init(url: url)
     }
+
+    /// What a sentence or a chat app often sticks right after a link: . , ; : ! ? ) ] } >, quote marks, » and the
+    /// Arabic comma and semicolon. The link itself starts with "fzycloud://", so trimming both ends only ever cuts its tail.
+    private static let trailingPunctuation = CharacterSet(charactersIn: ".,;:!?)]}>\"'”’»،؛")
 }

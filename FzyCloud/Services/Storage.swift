@@ -58,6 +58,7 @@ enum Prefs {
         static let backgroundAlerts = "backgroundAlerts"
         static let lastErrorText = "lastErrorText"
         static let lastErrorSeen = "lastErrorSeen"
+        static let manualBackupAt = "manualBackupAt"
         static let appLinks = "appLinks"
         static let notify = "notify"
     }
@@ -104,6 +105,13 @@ enum Prefs {
     static var lastErrorSeen: Date? {
         get { date(Key.lastErrorSeen) }
         set { setDate(newValue, Key.lastErrorSeen) }
+    }
+
+    /// When this phone last started a backup by hand ("انسخ الآن"). The PC clears `backup.lastError` when such a backup
+    /// starts, so an error seen after it can't be older than this.
+    static var manualBackupAt: Date? {
+        get { date(Key.manualBackupAt) }
+        set { setDate(newValue, Key.manualBackupAt) }
     }
 
     /// Websites of the cloud apps as the PC last sent them (app id → https address).

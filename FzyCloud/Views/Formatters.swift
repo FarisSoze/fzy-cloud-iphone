@@ -49,6 +49,7 @@ enum Fmt {
     }
 
     /// "523 GB", "1.8 TB" (binary units, like Windows shows them), isolated left-to-right so it never shows as "GB 523".
+    /// A no-break space keeps the number and its unit on one line.
     static func bytes(_ value: Double?) -> String {
         guard let value, value.isFinite, value >= 0 else { return "—" }
         let units = ["B", "KB", "MB", "GB", "TB", "PB"]
@@ -64,9 +65,11 @@ enum Fmt {
         } else if amount < 10 {
             number = decimal(amount)
         } else {
-            number = String(Int(amount.rounded()))
+            // Beyond Int's range `Int(_:)` would crash: show a dash instead.
+            guard let whole = Int(exactly: amount.rounded()) else { return "—" }
+            number = String(whole)
         }
-        return ltr("\(number) \(units[index])")
+        return ltr("\(number)\u{00A0}\(units[index])")
     }
 
     /// "105,458"
@@ -86,14 +89,14 @@ enum Fmt {
         return text
     }
 
-    /// "4:41 ص" / "10:30 م"
+    /// "4:41 ص" / "10:30 م", with a no-break space so "ص" never ends up alone on the next line.
     static func time(_ date: Date) -> String {
         let parts = calendar.dateComponents([.hour, .minute], from: date)
         let hour = parts.hour ?? 0
         let minute = parts.minute ?? 0
         let hour12 = hour % 12 == 0 ? 12 : hour % 12
         let minuteText = minute < 10 ? "0\(minute)" : "\(minute)"
-        return "\(hour12):\(minuteText) \(hour < 12 ? "ص" : "م")"
+        return "\(hour12):\(minuteText)\u{00A0}\(hour < 12 ? "ص" : "م")"
     }
 
     /// "5 Dec" (with the year when it is not this year), isolated left-to-right.
@@ -137,7 +140,7 @@ enum Fmt {
     /// Network speed in Mbit/s: "2.4", "38".
     static func speed(_ value: Double?) -> String {
         guard let value, value.isFinite, value >= 0 else { return "—" }
-        return value < 10 ? decimal(value) : String(Int(value.rounded()))
+        return value < 10 ? decimal(value) : (Int(exactly: value.rounded()).map { String($0) } ?? "—")
     }
 
     /// PC mode label.

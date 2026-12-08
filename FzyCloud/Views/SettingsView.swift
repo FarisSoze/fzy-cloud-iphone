@@ -35,15 +35,19 @@ struct SettingsView: View {
 
     private var connectionSection: some View {
         Section {
-            LabeledContent("الخادم", value: model.serverDisplay)
-            LabeledContent("اسم الجهاز", value: model.deviceName)
+            ValueRow(title: "عنوان الكمبيوتر", value: model.serverDisplay)
+            ValueRow(title: "اسم الجوال", value: model.deviceName)
             if model.isDemo {
                 Text("هذا عرض تجريبي ببيانات وهمية، ما فيه اتصال بالكمبيوتر.")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.secondaryText)
             }
         } header: {
             Text("الاتصال")
+                .foregroundStyle(Color.secondaryText)
+        } footer: {
+            Text("بهذا الاسم يطلع الجوال في برنامج الكمبيوتر (الإعدادات ← تطبيق الآيفون).")
+                .foregroundStyle(Color.secondaryText)
         }
     }
 
@@ -55,6 +59,8 @@ struct SettingsView: View {
             }
             if let user = model.ntfyUser {
                 CopyRow(title: "المستخدم (Username)", value: user)
+                // Chosen on the PC and never sent to the phone, so there is nothing to copy: the row says where it is.
+                ValueRow(title: "كلمة السر (Password)", value: "اللي اخترتها في برنامج الكمبيوتر")
             }
             if let topic = model.ntfyTopic {
                 CopyRow(title: "الموضوع (Topic)", value: topic)
@@ -62,7 +68,7 @@ struct SettingsView: View {
             if model.ntfyServer == nil {
                 Text("تطلع بيانات التنبيهات هنا بعد أول اتصال بالكمبيوتر.")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.secondaryText)
             }
             Button {
                 AppLauncher.openNtfy()
@@ -74,8 +80,16 @@ struct SettingsView: View {
             }
         } header: {
             Text("التنبيهات")
+                .foregroundStyle(Color.secondaryText)
         } footer: {
-            Text("التنبيهات الفورية توصلك عن طريق تطبيق ntfy المجاني. ثبّته وأضف فيه البيانات اللي فوق، ولما تضغط على أي تنبيه يفتح لك Fzy Cloud على صفحة الأحداث.")
+            // "ثم" between the English menu names: an arrow between Latin words would point the wrong way here.
+            Text(verbatim: """
+            1. في برنامج الكمبيوتر: الإعدادات ← تنبيهات الجوال، اختر كلمة سر واضغط «جهّز».
+            2. في ntfy: افتح Settings ثم Users ثم Add user، الصق الخادم والمستخدم واكتب كلمة السر نفسها.
+            3. ارجع واضغط +، الصق الموضوع، فعّل Use another server والصق الخادم، ثم اضغط Subscribe.
+            لما تضغط على أي تنبيه، يفتح لك Fzy\u{00A0}Cloud على صفحة الأحداث.
+            """)
+                .foregroundStyle(Color.secondaryText)
         }
     }
 
@@ -84,20 +98,21 @@ struct SettingsView: View {
         return Section {
             Toggle(isOn: $model.backgroundAlertsEnabled) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("تنبيهات احتياطية من التطبيق")
-                    Text("لو فاتك تنبيه من ntfy، التطبيق يشيّك بنفسه بين فترة وفترة")
+                    Text("تنبيهات إضافية من التطبيق")
+                    Text("إذا فاتك تنبيه ntfy، التطبيق يشيّك بنفسه كل فترة وينبّهك")
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.secondaryText)
                 }
             }
             if model.notificationsDenied {
-                SettingsNote(text: "الإشعارات مقفلة لتطبيق Fzy Cloud. فعّلها من إعدادات الآيفون.")
+                SettingsNote(text: "الإشعارات مقفلة لتطبيق Fzy\u{00A0}Cloud. فعّلها من إعدادات الآيفون.")
             }
             if model.backgroundRefreshBlocked {
                 SettingsNote(text: "«تحديث التطبيقات في الخلفية» مقفل لهذا التطبيق أو للجوال كله، فهذي التنبيهات ما بتشتغل. فعّله من إعدادات الآيفون.")
             }
         } footer: {
-            Text("iOS هو اللي يقرر متى يشغّل التحديث بالخلفية، فممكن تتأخر هذي التنبيهات أو ما توصل. الاعتماد الأساسي على ntfy.")
+            Text("الآيفون هو اللي يقرر متى يشيّك التطبيق، فممكن تتأخر هذي التنبيهات أو ما توصل. الأساس تنبيهات ntfy.")
+                .foregroundStyle(Color.secondaryText)
         }
     }
 
@@ -139,11 +154,13 @@ struct SettingsView: View {
 
     private var aboutSection: some View {
         Section {
-            LabeledContent("الإصدار", value: Self.appVersion)
+            ValueRow(title: "الإصدار", value: Self.appVersion)
         } header: {
             Text("عن التطبيق")
+                .foregroundStyle(Color.secondaryText)
         } footer: {
-            Text("Fzy Cloud للآيفون: تابع سحابة البيت من أي مكان.")
+            Text("Fzy\u{00A0}Cloud للآيفون: تابع سحابة البيت من أي مكان.")
+                .foregroundStyle(Color.secondaryText)
         }
     }
 
@@ -169,7 +186,7 @@ private struct SettingsNote: View {
             Label {
                 Text(text)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             } icon: {
                 Image(systemName: "exclamationmark.triangle.fill")
@@ -184,7 +201,7 @@ private struct SettingsNote: View {
     }
 }
 
-/// A label + value with a copy button (44 pt target).
+/// A label + value with a small "انسخ" capsule next to the value (44 pt target).
 private struct CopyRow: View {
     let title: String
     let value: String
@@ -201,30 +218,40 @@ private struct CopyRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.secondaryText)
                 // The raw value (no invisible direction marks), so selecting and copying it gives exactly this text.
                 // Wraps instead of shrinking or cutting at large text sizes.
                 Text(value)
-                    .font(.body.monospaced())
+                    .font(.body)
+                    .foregroundStyle(.primary)
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
                     .environment(\.layoutDirection, .leftToRight)
             }
+            // One VoiceOver stop: the name, then the value.
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(title)
+            .accessibilityValue(value)
             Spacer(minLength: 8)
             Button {
                 UIPasteboard.general.string = value
                 copied = true
                 copyCount += 1
+                AccessibilityNotification.Announcement("تم نسخ \(title)").post()
                 let current = copyCount
                 Task {
                     try? await Task.sleep(for: .seconds(1.6))
                     if current == copyCount { copied = false }
                 }
             } label: {
-                Image(systemName: copied ? "checkmark" : "doc.on.doc")
-                    .font(.body.weight(.medium))
+                Label(copied ? "تم" : "انسخ", systemImage: copied ? "checkmark" : "doc.on.doc")
+                    .labelStyle(.titleAndIcon)
+                    .font(.subheadline.weight(.semibold))
                     .contentTransition(.symbolEffect(.replace))
-                    .frame(width: 44, height: 44)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(Color.accentColor.opacity(0.12), in: .capsule)
+                    .frame(minHeight: 44)
                     .contentShape(.rect)
             }
             .buttonStyle(.borderless)

@@ -12,12 +12,12 @@ extension BackupHealth {
         }
     }
 
-    /// The state's shape, so it reads without colour too.
+    /// The state's shape, so it reads without colour too (the same shapes as in Events and the banners).
     var symbol: String {
         switch self {
         case .ok: return "checkmark.circle.fill"
-        case .late: return "exclamationmark.circle.fill"
-        case .failed: return "xmark.circle.fill"
+        case .late: return "exclamationmark.triangle.fill"
+        case .failed: return "xmark.octagon.fill"
         case .running: return "arrow.triangle.2.circlepath"
         case .unknown: return "minus.circle.fill"
         }
@@ -27,7 +27,7 @@ extension BackupHealth {
     var headline: String {
         switch self {
         case .ok: return "آخر نسخة سليمة"
-        case .late: return "النسخة متأخرة"
+        case .late: return "فاتت النسخة الليلية"
         case .failed: return "فشلت آخر نسخة"
         case .running: return "النسخ شغّال الحين"
         case .unknown: return "ما فيه نسخة للحين"
@@ -77,9 +77,24 @@ struct BackupCard: View {
                             )
                     }
 
-                    VStack(spacing: 14) {
-                        SnapshotRow(symbol: "folder.fill", title: "ملفات السحابة", snapshot: backup.lastFiles)
-                        SnapshotRow(symbol: "cylinder.split.1x2.fill", title: "قواعد البيانات", snapshot: backup.lastDocker)
+                    if health == .late && !running {
+                        Text("ما صارت نسخة من أكثر من يوم ونص. خلّ الكمبيوتر شغّال وقت النسخة الليلية، أو اضغط «انسخ الآن».")
+                            .font(.footnote)
+                            .foregroundStyle(Color.secondaryText)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+
+                    VStack(alignment: .leading, spacing: 10) {
+                        // While one runs, or after a failed or missed one, the rows are not the backup in the headline.
+                        if health == .running || health == .failed || health == .late {
+                            Text("آخر نسخة مكتملة")
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(Color.secondaryText)
+                        }
+                        VStack(spacing: 14) {
+                            SnapshotRow(symbol: "folder.fill", title: "ملفات السحابة", snapshot: backup.lastFiles)
+                            SnapshotRow(symbol: "cylinder.split.1x2.fill", title: "قواعد البيانات", snapshot: backup.lastDocker)
+                        }
                     }
 
                     if let failure = backup.failureText, !running {
@@ -89,24 +104,27 @@ struct BackupCard: View {
                     Divider()
 
                     VStack(spacing: 12) {
-                        InfoRow(symbol: "clock", title: "النسخة الجاية", value: Fmt.relative(backup.next))
+                        InfoRow(symbol: "clock.fill", title: "النسخة الجاية", value: nextText(backup.next))
                         InfoRow(
                             symbol: "externaldrive.fill",
                             title: "قرص النسخ (E)",
                             value: attachedText(backup.attached),
-                            valueColor: backup.attached == false ? .statusAmberText : .secondary
+                            valueColor: backup.attached == false ? .statusAmberText : .secondaryText
                         )
                     }
                 }
 
-                startButton(running: running, attached: backup?.attached)
-
-                if backup?.attached == false && !running {
-                    Text("وصّل قرص النسخ E بالكمبيوتر عشان تقدر تنسخ.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity)
-                        .multilineTextAlignment(.center)
+                // While a backup runs, the header and the banner show the progress, so the button steps aside.
+                if !running {
+                    startButton(attached: backup?.attached)
+                        .transition(.opacity)
+                    if let reason = blockedReason {
+                        Text(reason)
+                            .font(.footnote)
+                            .foregroundStyle(Color.secondaryText)
+                            .frame(maxWidth: .infinity)
+                            .multilineTextAlignment(.center)
+                    }
                 }
 
                 if let message = model.backupMessage {
@@ -117,10 +135,47 @@ struct BackupCard: View {
         }
         .animation(.smooth, value: running)
         .animation(.smooth, value: model.backupMessage)
+        // On the card, not on the button: a poll that starts a backup removes the button but must not close the dialog.
+        .confirmationDialog(
+            "تنسخ ملفات السحابة الحين؟",
+            isPresented: $confirmStart,
+            titleVisibility: .visible
+        ) {
+            Button("ابدأ النسخ") {
+                Task { await model.startBackup() }
+            }
+            Button("إلغاء", role: .cancel) {}
+        } message: {
+            Text("بينسخ ملفات السحابة (الصور والأوراق) على قرص النسخ E. ممكن ياخذ وقت، والسحابة تكمل شغلها عادي. كلمات السر وتطبيق «الملفات» ما تدخل في هذي النسخة، تنتسخ مع النسخة الليلية بس.")
+        }
         .sensoryFeedback(.success, trigger: model.backupStartCount)
         .sensoryFeedback(trigger: model.backupMessage) { _, new in
             new == nil ? nil : SensoryFeedback.warning
         }
+    }
+
+    /// Why "انسخ الآن" can't be used right now: said under the button, and as its VoiceOver hint.
+    private var blockedReason: String? {
+        if let error = model.statusError {
+            switch error {
+            case .offline:
+                return "الجوال مو متصل بالإنترنت، تقدر تنسخ أول ما يرجع."
+            case .unreachable:
+                return "الكمبيوتر ما يرد الحين، تقدر تنسخ أول ما يرجع."
+            default:
+                return "ما قدرت أوصل للكمبيوتر الحين، جرّب بعد شوي."
+            }
+        }
+        if model.status?.backup?.attached == false {
+            return "وصّل قرص النسخ E بالكمبيوتر عشان تقدر تنسخ."
+        }
+        return nil
+    }
+
+    /// The next nightly run, only while it is still ahead: a time that has already passed would look live.
+    private func nextText(_ next: Date?) -> String {
+        guard let next, next > Date() else { return "—" }
+        return Fmt.relative(next)
     }
 
     private func attachedText(_ attached: Bool?) -> String {
@@ -131,7 +186,7 @@ struct BackupCard: View {
         }
     }
 
-    private func startButton(running: Bool, attached: Bool?) -> some View {
+    private func startButton(attached: Bool?) -> some View {
         Button {
             model.clearBackupMessage()
             confirmStart = true
@@ -151,20 +206,9 @@ struct BackupCard: View {
         .buttonStyle(.borderedProminent)
         .controlSize(.large)
         .cardButtonShape()
-        // Not while it runs, while the PC isn't answering, or without drive E: the PC would only refuse.
-        .disabled(running || model.backupStarting || !model.isLive || attached == false)
-        .confirmationDialog(
-            "تنسخ ملفات السحابة الحين؟",
-            isPresented: $confirmStart,
-            titleVisibility: .visible
-        ) {
-            Button("ابدأ النسخ") {
-                Task { await model.startBackup() }
-            }
-            Button("إلغاء", role: .cancel) {}
-        } message: {
-            Text("بينسخ ملفات السحابة على قرص النسخ E. ممكن ياخذ وقت، والسحابة تكمل شغلها عادي. قواعد البيانات تنسخ مع النسخة الليلية.")
-        }
+        // Not while the PC isn't answering or without drive E: the PC would only refuse. The line under it says why.
+        .disabled(model.backupStarting || !model.isLive || attached == false)
+        .accessibilityHint(blockedReason ?? "")
     }
 }
 
@@ -173,10 +217,14 @@ private struct BackupHeader: View {
     let symbol: String?
     let color: Color
     let headline: String
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         HStack(spacing: 12) {
-            AppIconImage(name: "AppBackup", size: 44)
+            // At accessibility text sizes the headline needs the whole width.
+            if !typeSize.isAccessibilitySize {
+                AppIconImage(name: "AppBackup", size: 44)
+            }
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 if let symbol {
                     Image(systemName: symbol)
@@ -223,35 +271,69 @@ private struct SnapshotRow: View {
     let snapshot: BackupSnapshot?
     /// Grows with Dynamic Type, like the symbol in it.
     @ScaledMetric(relativeTo: .subheadline) var iconWidth: CGFloat = 22
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// When it ran is what answers "did it run?", so that is the prominent line.
+    private var timeText: String {
+        snapshot?.at == nil ? "ما فيه نسخة للحين" : Fmt.relative(snapshot?.at)
+    }
 
     var body: some View {
-        HStack(alignment: .center, spacing: 10) {
-            Image(systemName: symbol)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .frame(width: iconWidth)
-                .accessibilityHidden(true)
-            // When it ran is what answers "did it run?", so that is the prominent line.
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
+        Group {
+            if typeSize.isAccessibilitySize {
+                // Title, time and size top to bottom: nothing squeezed into a side column.
+                VStack(alignment: .leading, spacing: 4) {
+                    Label {
+                        Text(title)
+                    } icon: {
+                        Image(systemName: symbol)
+                            .foregroundStyle(.secondary)
+                    }
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                Text(snapshot?.at == nil ? "ما فيه نسخة للحين" : Fmt.relative(snapshot?.at))
-                    .font(.body.monospacedDigit())
-            }
-            Spacer(minLength: 8)
-            VStack(alignment: .trailing, spacing: 2) {
-                Text(Fmt.bytes(snapshot?.size))
-                    .font(.subheadline.monospacedDigit())
-                    .foregroundStyle(.secondary)
-                    .contentTransition(.numericText())
-                if let errors = snapshot?.errors, errors > 0 {
-                    Text(verbatim: "أخطاء: \(errors)")
-                        .font(.caption)
-                        .foregroundStyle(Color.statusAmberText)
+                    .foregroundStyle(Color.secondaryText)
+                    Text(timeText)
+                        .font(.body.monospacedDigit())
+                    Text(Fmt.bytes(snapshot?.size))
+                        .font(.subheadline.monospacedDigit())
+                        .foregroundStyle(Color.secondaryText)
+                    errorsText
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                HStack(alignment: .center, spacing: 10) {
+                    Image(systemName: symbol)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .frame(width: iconWidth)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(title)
+                            .font(.subheadline)
+                            .foregroundStyle(Color.secondaryText)
+                        Text(timeText)
+                            .font(.body.monospacedDigit())
+                    }
+                    Spacer(minLength: 8)
+                    VStack(alignment: .trailing, spacing: 2) {
+                        Text(Fmt.bytes(snapshot?.size))
+                            .font(.subheadline.monospacedDigit())
+                            .foregroundStyle(Color.secondaryText)
+                            .contentTransition(.numericText())
+                        errorsText
+                    }
                 }
             }
         }
         .accessibilityElement(children: .combine)
+    }
+
+    /// Files this backup could not copy, if any.
+    @ViewBuilder
+    private var errorsText: some View {
+        if let errors = snapshot?.errors, errors > 0 {
+            Text(verbatim: "ملفات ما انتسخت: \(errors)")
+                .font(.caption)
+                .foregroundStyle(Color.statusAmberText)
+        }
     }
 }

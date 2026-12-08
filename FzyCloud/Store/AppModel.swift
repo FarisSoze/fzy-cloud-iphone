@@ -7,9 +7,10 @@ enum AppTab: Hashable {
     case home, events, report
 }
 
-/// `-screen <name>` for simulator screenshots.
+/// `-screen <name>` for simulator screenshots. Besides the healthy screens: offline = Home with the PC not answering
+/// (the last status kept), cloudoff = the cloud turned off, problems = an app down, drive E unplugged and a failed backup.
 enum DemoScreen: String {
-    case welcome, home, backup, events, report, settings
+    case welcome, home, backup, events, report, settings, offline, cloudoff, problems
 }
 
 enum PairingState: Equatable {
@@ -25,6 +26,8 @@ struct HeaderState: Equatable {
     var subtitle: String?
     /// Show "جرّب مرة ثانية" (the status could not be fetched).
     var canRetry = false
+    /// The first status hasn't arrived yet: a spinner instead of the status symbol.
+    var loading = false
 }
 
 /// What an app tile on Home shows next to the app's name.
@@ -51,7 +54,7 @@ struct AppTileInfo: Identifiable, Equatable {
 @Observable
 @MainActor
 final class AppModel {
-    static let unpairedNotice = "انفصل هذا الجوال عن الكمبيوتر. اربطه من جديد من برنامج Fzy Cloud على الكمبيوتر."
+    static let unpairedNotice = "انفصل هذا الجوال عن الكمبيوتر. اربطه من جديد من برنامج Fzy\u{00A0}Cloud على الكمبيوتر."
 
     /// What to show once the Settings sheet has finished closing (an alert can't appear while the sheet covers the screen).
     private enum AfterSettings {
@@ -78,6 +81,8 @@ final class AppModel {
     private(set) var status: CloudStatus?
     private(set) var statusError: APIError?
     private(set) var lastUpdated: Date?
+    /// Numbers the status requests, so an older answer (say "running") can't land after a newer one.
+    @ObservationIgnored private var statusRequest = 0
     /// A backup is running on the PC and the PC is answering. Stored (not computed from `status`) so views that only
     /// need this flag don't redraw on every poll.
     private(set) var isBackupRunning = false
@@ -270,7 +275,7 @@ final class AppModel {
             }
         }
         guard let status else {
-            return HeaderState(tone: .neutral, title: "يجيب الحالة…", subtitle: nil)
+            return HeaderState(tone: .neutral, title: "يجيب الحالة…", subtitle: nil, loading: true)
         }
         if status.cloudOff {
             return HeaderState(tone: .neutral, title: "السحابة طافية بطلبك", subtitle: "شغّلها من برنامج الكمبيوتر وقت ما تحتاجها")
@@ -319,17 +324,25 @@ final class AppModel {
         }
         guard isPaired, let client = makeClient() else { return }
         let session = token
+        statusRequest += 1
+        let request = statusRequest
         defer { rollDay() }
 
         do {
             let fresh = try await client.status()
-            guard session == token, isPaired else { return }
+            guard request == statusRequest, session == token, isPaired else { return }
             applyStatus(fresh)
         } catch {
-            guard session == token, isPaired else { return }
+            guard request == statusRequest, session == token, isPaired else { return }
             if let issue = classify(error) {
                 statusError = issue
                 updateBackupRunning()
+                // The events come from the same PC: no need to wait for a second timeout.
+                if issue.isUnreachable {
+                    eventsError = issue
+                    eventsLoaded = true
+                    return
+                }
             }
         }
 
@@ -412,6 +425,7 @@ final class AppModel {
             guard !isBackupRunning else { return }
             demoBackupEnds = Date().addingTimeInterval(14)
             backupStartCount += 1
+            announce("بدأ النسخ")
             loadDemoData()
             return
         }
@@ -423,7 +437,9 @@ final class AppModel {
             let result = try await client.startBackup()
             guard session == token, isPaired else { return }
             if result.started {
+                Prefs.manualBackupAt = Date()
                 backupStartCount += 1
+                announce("بدأ النسخ")
                 if var optimistic = status, optimistic.backup != nil {
                     optimistic.backup?.running = true
                     optimistic.backup?.phase = ""
@@ -433,11 +449,15 @@ final class AppModel {
                 await refresh()
             } else {
                 backupMessage = result.message ?? "ما قدرت أبدأ النسخ الحين."
+                announce(backupMessage ?? "")
             }
         } catch {
             // A late 401 from a token that was replaced in the meantime must not unpair the new one.
             guard session == token, isPaired else { return }
-            if let issue = classify(error) { backupMessage = issue.message }
+            if let issue = classify(error) {
+                backupMessage = issue.message
+                announce(issue.message)
+            }
         }
     }
 
@@ -473,7 +493,7 @@ final class AppModel {
             if let link = PairLink(url: url) {
                 requestPair(link)
             } else {
-                showPairingError("رابط الربط ناقص أو غلط. اطلب رمز جديد من برنامج الكمبيوتر.")
+                showPairingError("رابط الربط ناقص أو غلط. اضغط «اربط آيفون» في برنامج الكمبيوتر وامسح الرمز الجديد.")
             }
         case "events":
             openEvents()
@@ -485,7 +505,7 @@ final class AppModel {
     /// Text from the paste button on the welcome screen ("ألصق رابط الربط").
     func pasteLink(_ text: String) {
         guard let link = PairLink(text: text) else {
-            showPairingError("اللي في الحافظة مو رابط ربط. انسخ الرابط من برنامج الكمبيوتر وجرّب مرة ثانية.")
+            showPairingError("اللي نسخته مو رابط ربط. امسح الرمز اللي في برنامج الكمبيوتر بكاميرا الآيفون.")
             return
         }
         requestPair(link)
@@ -544,7 +564,7 @@ final class AppModel {
                 throw APIError.badResponse
             }
             guard Keychain.saveToken(newToken) else {
-                pairing = .failed("ما قدرت أحفظ مفتاح الربط في الجوال. جرّب مرة ثانية.")
+                pairing = .failed("ما قدرت أكمّل الربط على الجوال. اضغط «اربط آيفون» في برنامج الكمبيوتر مرة ثانية وامسح الرمز الجديد.")
                 return
             }
             if let previous, previous.token != newToken {
@@ -556,6 +576,7 @@ final class AppModel {
             Prefs.lastSeenEvents = nil
             Prefs.lastErrorText = nil
             Prefs.lastErrorSeen = nil
+            Prefs.manualBackupAt = nil
 
             resetData()
             token = newToken
@@ -573,7 +594,7 @@ final class AppModel {
             case .cancelled:
                 pairing = .idle
             case .unauthorized(let message):
-                pairing = .failed(message ?? "رمز الربط غلط أو انتهى (صالح 10 دقايق). اطلب رمز جديد من برنامج الكمبيوتر.")
+                pairing = .failed(message ?? "رمز الربط غلط أو انتهى (يشتغل 10 دقايق ومرة وحدة). اضغط «اربط آيفون» في برنامج الكمبيوتر وامسح الرمز الجديد.")
             default:
                 pairing = .failed(failure.message)
             }
@@ -602,7 +623,7 @@ final class AppModel {
                 }
             }
         }
-        forgetPairing(notice: reachedPC ? nil : "انفصل الجوال هنا، بس الكمبيوتر ما رد. شيله من قائمة الأجهزة في برنامج الكمبيوتر.")
+        forgetPairing(notice: reachedPC ? nil : "انفصل الجوال هنا، بس الكمبيوتر ما رد. افصله من برنامج الكمبيوتر بعدين: الإعدادات ← تطبيق الآيفون ← «افصل».")
     }
 
     // MARK: Demo
@@ -676,10 +697,21 @@ final class AppModel {
             rollDay()
             refreshInstalledApps()
             checkBackgroundRefresh()
+            if !isDemo && isPaired {
+                Task { await refreshNotificationState() }
+            }
             if selectedTab == .events { markEventsSeen() }
         default:
             break
         }
+    }
+
+    /// Notifications can be turned off (or on again) in the iPhone Settings while the app is away: the note under the
+    /// toggle shows while the alerts are on but not allowed, and goes away once they are allowed again.
+    private func refreshNotificationState() async {
+        let denied = await LocalAlerts.isDenied()
+        let show = denied && (backgroundAlerts || notificationsDenied)
+        if show != notificationsDenied { notificationsDenied = show }
     }
 
     /// Which cloud apps (and ntfy) are installed; checked again whenever the app comes to the front.
@@ -728,6 +760,10 @@ final class AppModel {
                 backupMessage = nil
             }
         }
+        // VoiceOver hears when a backup starts or moves on to its next step.
+        if let new = fresh.backup, new.running, let old = status?.backup, !old.running || old.phase != new.phase {
+            announce(Fmt.backupPhase(new.phase))
+        }
         withAnimation(Self.motion) { status = fresh }
         statusError = nil
         lastUpdated = Date()
@@ -737,18 +773,30 @@ final class AppModel {
 
     /// The PC keeps `backup.lastError` (a failed "انسخ الآن") until the next backup started by hand, even after later
     /// nightly backups worked. It has no time, so remember when this phone first saw it and hide it once a newer
-    /// files backup exists.
+    /// files backup exists. The PC clears `lastError` when a hand-started backup begins, so a failure seen after this
+    /// phone's own start can't be older than that start: the start time is used then (the failure may have happened
+    /// while the app was closed, before a nightly backup that worked).
     private func hideStaleBackupError(in fresh: inout CloudStatus) {
         guard let backup = fresh.backup else { return }
+        let manualStart = Prefs.manualBackupAt
         guard let text = Self.nonEmpty(backup.lastError) else {
             if Prefs.lastErrorText != nil {
                 Prefs.lastErrorText = nil
                 Prefs.lastErrorSeen = nil
             }
+            // The backup this phone started finished fine.
+            if let manualStart, !backup.running, let okAt = backup.lastFiles?.at, okAt > manualStart {
+                Prefs.manualBackupAt = nil
+            }
             return
         }
         var seen = Prefs.lastErrorSeen
-        if Prefs.lastErrorText != text || seen == nil {
+        if let manualStart, !backup.running {
+            seen = manualStart
+            Prefs.lastErrorText = text
+            Prefs.lastErrorSeen = manualStart
+            Prefs.manualBackupAt = nil
+        } else if Prefs.lastErrorText != text || seen == nil {
             let now = Date()
             seen = now
             Prefs.lastErrorText = text
@@ -779,7 +827,18 @@ final class AppModel {
 
     private func updateBackupRunning() {
         let running = isLive && (status?.backup?.running ?? false)
-        if running != isBackupRunning { isBackupRunning = running }
+        guard running != isBackupRunning else { return }
+        // A finished run says how it went. A PC that stopped answering is not a finished run.
+        if isBackupRunning, isLive, let backup = status?.backup {
+            announce(backup.health(running: false).headline)
+        }
+        isBackupRunning = running
+    }
+
+    /// Says a short update with VoiceOver (nothing happens without it). Posted from the model, so it works on every tab.
+    private func announce(_ text: String) {
+        guard !text.isEmpty else { return }
+        AccessibilityNotification.Announcement(text).post()
     }
 
     /// Moves "today" at midnight and regroups the events by day.
@@ -837,6 +896,7 @@ final class AppModel {
         Prefs.lastNotified = nil
         Prefs.lastErrorText = nil
         Prefs.lastErrorSeen = nil
+        Prefs.manualBackupAt = nil
         Prefs.appLinks = [:]
         Prefs.notify = nil
         if backgroundAlerts {
@@ -889,13 +949,18 @@ final class AppModel {
             demoLastBackup = ends
         }
         let running = demoScreen == .backup || demoBackupEnds != nil
+        var demo = DemoData.status(running: running, lastBackup: demoLastBackup)
+        if demoScreen == .cloudoff { demo.cloudOff = true }
+        if demoScreen == .problems { demo = DemoData.withProblems(demo) }
         withAnimation(Self.motion) {
-            status = DemoData.status(running: running, lastBackup: demoLastBackup)
+            status = demo
         }
         appLinks = DemoData.links          // in memory only: demo mode never saves anything
         notifyInfo = DemoData.notify
-        statusError = nil
-        lastUpdated = now
+        // "offline": the PC stopped answering 25 minutes ago; its last status stays on screen.
+        statusError = demoScreen == .offline ? APIError.unreachable : nil
+        eventsError = demoScreen == .offline ? APIError.unreachable : nil
+        lastUpdated = demoScreen == .offline ? now.addingTimeInterval(-25 * 60) : now
         updateBackupRunning()
         if events.isEmpty { events = DemoData.events() }
         eventsLoaded = true

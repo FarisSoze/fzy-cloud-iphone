@@ -4,6 +4,13 @@ import UIKit
 /// Shown when the phone is not paired: how to pair, paste a link, or try the demo.
 struct WelcomeView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.scenePhase) private var scenePhase
+    /// The paste action only shows when the clipboard holds text: the system button is greyed out and dead otherwise.
+    /// Reading `hasStrings` never triggers the paste prompt.
+    @State private var canPaste = UIPasteboard.general.hasStrings
+
+    /// Written out so the view never depends on a synthesized initializer (like BackupCard).
+    init() {}
 
     var body: some View {
         ScrollView {
@@ -19,22 +26,24 @@ struct WelcomeView: View {
                 PairingStatusView(state: model.pairing)
 
                 VStack(spacing: 8) {
-                    // The system paste button reads the clipboard without the "Allow Paste" prompt.
-                    // Its title is the system's own ("لصق"), so this line says what to paste.
-                    Text("عندك رابط الربط منسوخ؟ الصقه من هنا")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                    PasteButton(payloadType: String.self) { strings in
-                        Task { @MainActor in
-                            model.clearPairingError()
-                            model.pasteLink(strings.first ?? "")
+                    if canPaste {
+                        // The system paste button reads the clipboard without the "Allow Paste" prompt.
+                        // Its title is the system's own ("لصق"), so this line says what to paste.
+                        Text("عندك رابط الربط منسوخ؟ الصقه من هنا")
+                            .font(.footnote)
+                            .foregroundStyle(Color.secondaryText)
+                            .multilineTextAlignment(.center)
+                        PasteButton(payloadType: String.self) { strings in
+                            Task { @MainActor in
+                                model.clearPairingError()
+                                model.pasteLink(strings.first ?? "")
+                            }
                         }
+                        .labelStyle(.titleAndIcon)
+                        .buttonBorderShape(.capsule)
+                        .controlSize(.large)
+                        .disabled(model.isPairing)
                     }
-                    .labelStyle(.titleAndIcon)
-                    .buttonBorderShape(.capsule)
-                    .controlSize(.large)
-                    .disabled(model.isPairing)
 
                     Button {
                         model.enterDemo()
@@ -56,6 +65,24 @@ struct WelcomeView: View {
         }
         .scrollBounceBehavior(.basedOnSize)
         .background(Color.groupedBackground)
+        // Progress and failures are shown inline here, so VoiceOver hears them too.
+        .onChange(of: model.pairing) { _, state in
+            switch state {
+            case .working:
+                AccessibilityNotification.Announcement("جاري الربط").post()
+            case .failed(let message):
+                AccessibilityNotification.Announcement(message).post()
+            case .idle:
+                break
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIPasteboard.changedNotification)) { _ in
+            canPaste = UIPasteboard.general.hasStrings
+        }
+        .onChange(of: scenePhase) { _, phase in
+            // Something may have been copied in another app.
+            if phase == .active { canPaste = UIPasteboard.general.hasStrings }
+        }
     }
 
     private var hero: some View {
@@ -63,15 +90,16 @@ struct WelcomeView: View {
             Image("BrandMark")
                 .resizable()
                 .scaledToFit()
+                .accessibilityIgnoresInvertColors()
                 .frame(width: 104, height: 104)
                 .shadow(color: .black.opacity(0.1), radius: 14, y: 6)
                 .accessibilityHidden(true)
             Text("Fzy Cloud")
                 .font(.largeTitle.weight(.bold))
                 .accessibilityAddTraits(.isHeader)
-            Text("تطمّن على سحابة البيت من جوالك: الصور والملفات وكلمات السر والنسخ الاحتياطي، كلها بنظرة وحدة.")
+            Text("تطمّن على سحابة البيت من جوالك: الصور والملفات وكلمات السر والأوراق والنسخ الاحتياطي، كلها بنظرة وحدة.")
                 .font(.body)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.secondaryText)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -81,10 +109,10 @@ struct WelcomeView: View {
 
 private struct PairingStepsCard: View {
     private static let steps = [
-        "افتح برنامج Fzy Cloud على الكمبيوتر",
-        "روح للإعدادات",
+        "افتح برنامج Fzy\u{00A0}Cloud على الكمبيوتر",
+        "روح للإعدادات، قسم «تطبيق الآيفون»",
         "اضغط «اربط آيفون»",
-        "امسح الرمز بكاميرا الآيفون"
+        "امسح الرمز بكاميرا الآيفون، واضغط الرابط اللي يطلع على الشاشة"
     ].indexedTexts
 
     /// The number circles grow with Dynamic Type so the digit always fits.
@@ -129,7 +157,7 @@ private struct PairingStatusView: View {
                 ProgressView()
                 Text("جاري الربط…")
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.secondaryText)
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 6)
