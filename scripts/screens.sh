@@ -13,15 +13,25 @@ xcrun simctl bootstatus "$DEVICE" -b
 xcrun simctl status_bar "$DEVICE" override --time "9:41" --batteryState charged --batteryLevel 100 --cellularBars 4 || true
 xcrun simctl install "$DEVICE" "$APP"
 BUNDLE=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist")
+# Takes a screenshot once the app has drawn. The launch screen is one plain color, so its PNG is tiny
+# (about 78 KB); a real screen is well over 200 KB. A small file means "not drawn yet": wait and retake.
+shot() {
+  sleep 7
+  for TRY in 1 2 3 4; do
+    xcrun simctl io "$DEVICE" screenshot "$1" >/dev/null
+    SIZE=$(wc -c < "$1" | tr -d ' ')
+    [ "$SIZE" -gt 120000 ] && return 0
+    echo "  $(basename "$1") looks blank ($SIZE bytes), retake $TRY"; sleep 4
+  done
+}
 # first launch is slow (caches): warm up once
 xcrun simctl launch "$DEVICE" "$BUNDLE" -demo -screen home -AppleLanguages "(ar)" -AppleLocale ar_SA; sleep 12
 for LOOK in light dark; do
-  xcrun simctl ui "$DEVICE" appearance $LOOK
+  xcrun simctl ui "$DEVICE" appearance $LOOK; sleep 3
   for SCREEN in welcome home backup events report settings; do
     xcrun simctl terminate "$DEVICE" "$BUNDLE" 2>/dev/null || true
     xcrun simctl launch "$DEVICE" "$BUNDLE" -demo -screen $SCREEN -AppleLanguages "(ar)" -AppleLocale ar_SA
-    sleep 6
-    xcrun simctl io "$DEVICE" screenshot "$OUT/$SCREEN-$LOOK.png"
+    shot "$OUT/$SCREEN-$LOOK.png"
   done
 done
 # Large text (Dynamic Type) check: catches labels that get cut off
@@ -30,8 +40,7 @@ xcrun simctl ui "$DEVICE" content_size accessibility-large || true
 for SCREEN in home backup; do
   xcrun simctl terminate "$DEVICE" "$BUNDLE" 2>/dev/null || true
   xcrun simctl launch "$DEVICE" "$BUNDLE" -demo -screen $SCREEN -AppleLanguages "(ar)" -AppleLocale ar_SA
-  sleep 6
-  xcrun simctl io "$DEVICE" screenshot "$OUT/$SCREEN-large-text.png"
+  shot "$OUT/$SCREEN-large-text.png"
 done
 xcrun simctl ui "$DEVICE" content_size large || true
 ls -la "$OUT"
