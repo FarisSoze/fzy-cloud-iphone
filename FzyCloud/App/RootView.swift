@@ -1,23 +1,25 @@
 import SwiftUI
 
-/// Welcome when not paired, the tabs when paired. Also owns deep links, the refresh loop and pairing alerts.
+/// Welcome when not paired, the app shell when paired. Also owns deep links, the refresh loop and pairing alerts.
 struct RootView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         @Bindable var model = model
 
         ZStack {
             if model.isPaired {
-                MainTabView()
-                    .transition(.opacity)
+                AppShell()
+                    .transition(shellTransition)
             } else {
-                WelcomeView()
+                WelcomeScreen()
                     .transition(.opacity)
             }
         }
-        .animation(.smooth(duration: 0.35), value: model.isPaired)
+        // Pairing (or leaving) is rare: the whole app settles in on a soft spring, with no bounce.
+        .animation(reduceMotion ? Motion.gentle : Animation.spring(duration: 0.5, bounce: 0), value: model.isPaired)
         .overlay {
             ZStack {
                 if model.isPaired && model.isPairing {
@@ -25,7 +27,7 @@ struct RootView: View {
                         .transition(.opacity)
                 }
             }
-            .animation(.smooth(duration: 0.25), value: model.isPairing)
+            .animation(Motion.out(0.25), value: model.isPairing)
         }
         .onOpenURL { url in
             model.handle(url: url)
@@ -57,13 +59,18 @@ struct RootView: View {
             Text(model.pairingFailure ?? "")
         }
         .sensoryFeedback(.success, trigger: model.pairSuccessCount)
-        // The whole screen switches to the tabs: VoiceOver hears why.
+        // The whole screen switches to the shell: VoiceOver hears why.
         .onChange(of: model.pairSuccessCount) {
             AccessibilityNotification.Announcement("تم ربط الجوال").post()
         }
         .sensoryFeedback(trigger: model.pairingFailure) { _, new in
             new == nil ? nil : SensoryFeedback.error
         }
+    }
+
+    /// The shell arrives from slightly smaller (never from nothing) as the welcome screen fades.
+    private var shellTransition: AnyTransition {
+        reduceMotion ? AnyTransition.opacity : AnyTransition.opacity.combined(with: .scale(scale: 0.97))
     }
 
     /// Refreshes now, then every 30 s. While a backup runs: the status every 4 s, the events at most every 30 s.
@@ -94,17 +101,29 @@ private struct RefreshKey: Equatable {
 private struct PairingOverlay: View {
     var body: some View {
         ZStack {
-            Color.black.opacity(0.18)
+            Color.black.opacity(0.25)
                 .ignoresSafeArea()
-            VStack(spacing: 14) {
-                ProgressView()
-                    .controlSize(.large)
-                Text("جاري الربط…")
-                    .font(.headline)
+            VStack(spacing: 16) {
+                Image("BrandMark")
+                    .resizable()
+                    .scaledToFit()
+                    .accessibilityIgnoresInvertColors()
+                    .frame(width: 56, height: 56)
+                    .accessibilityHidden(true)
+                HStack(spacing: 10) {
+                    ProgressView()
+                    Text("جاري الربط…")
+                        .font(.headline)
+                }
             }
-            .padding(.horizontal, 36)
-            .padding(.vertical, 28)
-            .background(.regularMaterial, in: .rect(cornerRadius: 22, style: .continuous))
+            .padding(.horizontal, 40)
+            .padding(.vertical, 30)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 30, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 30, style: .continuous)
+                    .strokeBorder(Palette.hairline, lineWidth: 0.5)
+            }
+            .shadow(color: Color.black.opacity(0.2), radius: 30, x: 0, y: 16)
         }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isModal)
