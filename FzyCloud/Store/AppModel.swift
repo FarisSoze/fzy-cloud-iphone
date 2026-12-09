@@ -200,6 +200,11 @@ final class AppModel {
     /// The photo processing switch's new position while Face ID and the request run.
     private(set) var photosPending: Bool?
     private(set) var photosNotice: ControlNotice?
+    /// "شغّل السحابة": Face ID and the request are running.
+    private(set) var cloudStarting = false
+    /// What starting the cloud ended with (kept on Home a few seconds after the cloud is back).
+    private(set) var cloudNotice: ControlNotice?
+    @ObservationIgnored private var cloudPoll: Task<Void, Never>?
     /// Haptics: something the owner asked for went through / was refused.
     private(set) var controlSuccessCount = 0
     private(set) var controlWarningCount = 0
@@ -223,6 +228,7 @@ final class AppModel {
     @ObservationIgnored private var demoLastBackup: Date?
     @ObservationIgnored private var demoMode: PCMode = .normal
     @ObservationIgnored private var demoPhotosPaused = false
+    @ObservationIgnored private var demoCloudStarted = false
 
     init(arguments: [String] = ProcessInfo.processInfo.arguments) {
         let demo = arguments.contains("-demo")
@@ -382,7 +388,7 @@ final class AppModel {
             return HeaderState(tone: tone, title: headline.title, subtitle: subtitle, canRetry: true)
         }
         if status?.cloudOff == true {
-            return HeaderState(tone: tone, title: headline.title, subtitle: "شغّلها من برنامج الكمبيوتر وقت ما تحتاجها")
+            return HeaderState(tone: tone, title: headline.title, subtitle: "تقدر تشغّلها من هنا وقت ما تحتاجها")
         }
         return HeaderState(tone: tone, title: headline.title, subtitle: updated)
     }
@@ -954,6 +960,107 @@ final class AppModel {
                 controlWarningCount += 1
                 announce(issue.message)
             }
+        }
+    }
+
+    // MARK: Cloud on
+
+    /// The PC answers but its cloud (Docker) is off or being started: Home shows the "شغّل السحابة" card.
+    var cloudPowerShown: Bool {
+        if cloudNotice != nil || cloudStarting { return true }
+        guard let status, isLive else { return false }
+        return status.cloudOff || status.engine == false || status.cloudOp?.busy == true
+    }
+
+    /// Starting is under way: the phone's request, or the PC's own progress.
+    var cloudBusy: Bool {
+        cloudStarting || cloudPoll != nil || (isLive && status?.cloudOp?.busy == true)
+    }
+
+    /// The PC's progress line while the cloud starts.
+    var cloudProgress: String? {
+        guard isLive, let op = status?.cloudOp, op.busy else { return nil }
+        return Self.nonEmpty(op.text)
+    }
+
+    /// Face ID, then `POST /v1/cloud {"action":"start"}`. The PC program and its own tunnel run without Docker,
+    /// so this works while the whole cloud is off. Then Home follows the PC's progress until it's done.
+    func startCloud() async {
+        guard !cloudBusy else { return }
+        cloudNotice = nil
+        cloudStarting = true
+        defer { cloudStarting = false }
+        let session = token
+        guard await authorize("تأكيد تشغيل السحابة"), session == token, isPaired else { return }
+
+        if isDemo {
+            try? await Task.sleep(for: .milliseconds(1200))
+            guard isDemo else { return }
+            demoCloudStarted = true
+            loadDemoData()
+            finishCloudStart(CloudOp(busy: false, text: "رجعت السحابة، وكل البرامج ترد.", result: "ok"))
+            return
+        }
+        guard let client = makeClient() else { return }
+        do {
+            let result = try await client.cloud("start")
+            guard session == token, isPaired else { return }
+            guard result.started else {
+                let text = Self.nonEmpty(result.message) ?? "ما قدرت أشغّل السحابة. جرّب مرة ثانية."
+                cloudNotice = ControlNotice(tone: .bad, text: text)
+                controlWarningCount += 1
+                announce(text)
+                return
+            }
+            let text = Self.nonEmpty(result.message) ?? "يشغّل السحابة…"
+            withAnimation(Self.motion) { status?.cloudOp = CloudOp(busy: true, text: text) }
+            announce(text)
+            watchCloudStart()
+        } catch {
+            guard session == token, isPaired else { return }
+            if let issue = classify(error) {
+                cloudNotice = ControlNotice(tone: .bad, text: issue.message)
+                controlWarningCount += 1
+                announce(issue.message)
+            }
+        }
+    }
+
+    /// Re-reads the status every few seconds until the PC says starting is over (at most 7 minutes).
+    private func watchCloudStart() {
+        cloudPoll?.cancel()
+        let session = token
+        cloudPoll = Task { [weak self] in
+            let end = Date().addingTimeInterval(420)
+            while !Task.isCancelled, Date() < end {
+                try? await Task.sleep(for: .seconds(4))
+                guard let self, !Task.isCancelled, session == self.token else { return }
+                await self.refresh(events: false)
+                if let op = self.status?.cloudOp, !op.busy, self.isLive { break }
+            }
+            guard let self, !Task.isCancelled, session == self.token else { return }
+            self.cloudPoll = nil
+            if let op = self.status?.cloudOp, !op.busy {
+                self.finishCloudStart(op)
+            } else {
+                self.finishCloudStart(CloudOp(busy: false, text: "السحابة للحين تشتغل. شوف حالتها بعد شوي.", result: "bad"))
+            }
+            await self.refresh()
+        }
+    }
+
+    private func finishCloudStart(_ op: CloudOp) {
+        let ok = op.result != "bad"
+        let text = Self.nonEmpty(op.text) ?? (ok ? "رجعت السحابة." : "ما اكتمل تشغيل السحابة.")
+        let notice = ControlNotice(tone: ok ? .good : .bad, text: text)
+        withAnimation(Self.motion) { cloudNotice = notice }
+        if ok { controlSuccessCount += 1 } else { controlWarningCount += 1 }
+        announce(text)
+        guard ok else { return }
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(8))
+            guard let self, self.cloudNotice == notice else { return }
+            withAnimation(Self.motion) { self.cloudNotice = nil }
         }
     }
 
@@ -1557,6 +1664,11 @@ final class AppModel {
         modeNotice = nil
         modeHeld = nil
         photosNotice = nil
+        cloudPoll?.cancel()
+        cloudPoll = nil
+        cloudNotice = nil
+        cloudStarting = false
+        demoCloudStarted = false
         pollAtLeastUntil = .distantPast
     }
 
@@ -1570,7 +1682,7 @@ final class AppModel {
         var demo = DemoData.status(running: running, lastBackup: demoLastBackup)
         demo.mode = demoMode.rawValue
         demo.photosPaused = demoPhotosPaused
-        if demoScreen == .cloudoff { demo.cloudOff = true }
+        if demoScreen == .cloudoff && !demoCloudStarted { demo.cloudOff = true; demo.engine = false }
         if demoScreen == .problems { demo = DemoData.withProblems(demo) }
         withAnimation(Self.motion) {
             status = demo

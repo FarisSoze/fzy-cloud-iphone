@@ -22,6 +22,8 @@ struct CloudStatus: Equatable, Sendable {
     var utcOffset: Int? = nil
     /// Immich's background processing (thumbnails, faces, search) is paused. Nil from a PC that doesn't say.
     var photosPaused: Bool? = nil
+    /// The whole cloud (Docker) being started or stopped on the PC, with its progress line. Nil when nothing ran yet.
+    var cloudOp: CloudOp? = nil
 }
 
 extension CloudStatus: Decodable {
@@ -44,6 +46,7 @@ extension CloudStatus: Decodable {
         notify = c.object(NotifyInfo.self, "notify")
         utcOffset = c.int("utcOffset")
         photosPaused = c.bool("photosPaused")
+        cloudOp = c.object(CloudOp.self, "cloudOp")
     }
 }
 
@@ -77,6 +80,24 @@ extension AppState: Decodable {
 }
 
 /// `notify` in the status: where the ntfy app subscribes for instant alerts.
+/// `cloudOp` in the status: starting the cloud again (or stopping it to free memory) on the PC.
+struct CloudOp: Equatable, Sendable {
+    var busy: Bool = false
+    var text: String? = nil
+    /// `ok` or `bad` once finished.
+    var result: String? = nil
+}
+
+extension CloudOp: Decodable {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: JSONKey.self)
+        self.init()
+        busy = c.bool("busy") ?? false
+        text = c.string("text")
+        result = c.string("result")
+    }
+}
+
 struct NotifyInfo: Equatable, Sendable {
     var server: String? = nil
     var topic: String? = nil

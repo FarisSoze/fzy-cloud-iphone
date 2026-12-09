@@ -139,6 +139,13 @@ struct APIClient: Sendable {
         return (try? JSONDecoder().decode(SwitchResult.self, from: response.data)) ?? SwitchResult(ok: true, paused: paused)
     }
 
+    /// Starts the whole cloud (Docker) again, or stops it to free memory. Works while Docker is off:
+    /// the PC program and its own tunnel don't depend on it. 409 = refused, with the reason in `message`.
+    func cloud(_ action: String) async throws -> AppActionResult {
+        let response = try await send("POST", "/v1/cloud", body: ["action": action], acceptedCodes: [409])
+        return actionResult(response)
+    }
+
     private func actionResult(_ response: (data: Data, code: Int)) -> AppActionResult {
         var result = (try? JSONDecoder().decode(AppActionResult.self, from: response.data)) ?? AppActionResult()
         if response.code == 409 {

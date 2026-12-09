@@ -22,6 +22,12 @@ struct StatusScreen: View {
                         }
                         // The PC's mode and paused photo processing, only when they are not the usual.
                         ModeBadges()
+                        // The cloud is off but the PC answers: start it from here.
+                        if model.cloudPowerShown {
+                            CloudPowerCard()
+                                .padding(.top, 6)
+                                .transition(.opacity)
+                        }
                     }
 
                     // Below the orb, his sections in his order (Settings → ترتيب الرئيسية).
