@@ -142,6 +142,94 @@ enum DemoData {
         return report
     }
 
+    /// `/v1/apps` for demo mode: the photos app has an update with notes, the papers app is updating right now.
+    static func apps() -> [ManagedApp] {
+        let photosNotes = """
+        ## Highlights
+        * **Faster timeline** when scrolling through large libraries by @someone in https://example.com/pull/101
+        * Face grouping is more accurate for photos taken in low light
+        * New *map view* filters: by year and by album ([docs](https://example.com/docs))
+
+        ## Fixes
+        - Videos recorded on newer phones play without stutter
+        - Sharing links no longer expire one day early
+
+        <!-- internal note -->
+        **Full Changelog**: https://example.com/compare/v1.132.0...v1.133.0
+        """
+        let olderNotes = """
+        ### What's changed
+        - Smaller thumbnails on the phone, same quality
+        - `Backup` screen shows how many files are left
+        """
+
+        func container(_ name: String, _ status: String, update: Bool = false) -> AppContainer {
+            AppContainer(name: name, state: .running, status: status, update: update)
+        }
+
+        let photos = ManagedApp(
+            project: "immich",
+            cloudApp: .photos,
+            title: "Immich",
+            state: .running,
+            update: true,
+            version: "v1.132.0",
+            notes: AppNotes(current: "v1.132.0", releases: [
+                AppRelease(tag: "v1.133.0", date: at(daysAgo: 2, hour: 18, minute: 20),
+                           url: URL(string: "https://example.com/releases/v1.133.0"), text: ReleaseText.clean(photosNotes)),
+                AppRelease(tag: "v1.132.1", date: at(daysAgo: 9, hour: 11, minute: 5),
+                           url: URL(string: "https://example.com/releases/v1.132.1"), text: ReleaseText.clean(olderNotes))
+            ]),
+            containers: [
+                container("immich_server", "Up 3 hours (healthy)", update: true),
+                container("immich_machine_learning", "Up 3 hours (healthy)", update: true),
+                container("immich_postgres", "Up 3 hours (healthy)"),
+                container("immich_redis", "Up 3 hours (healthy)")
+            ],
+            op: nil
+        )
+        let drive = ManagedApp(
+            project: "opencloud", cloudApp: .drive, title: "OpenCloud", state: .running, update: false,
+            version: "v2.0.1", notes: nil,
+            containers: [container("opencloud", "Up 2 days (healthy)")],
+            op: AppOperation(busy: false, text: "رجع اشتغل", result: .ok)
+        )
+        let pass = ManagedApp(
+            project: "vaultwarden", cloudApp: .pass, title: "Vaultwarden", state: .running, update: false,
+            version: "1.33.2", notes: nil,
+            containers: [container("vaultwarden", "Up 2 days (healthy)")],
+            op: nil
+        )
+        let papers = ManagedApp(
+            project: "paperless", cloudApp: .papers, title: "Paperless", state: .partial, update: true,
+            version: "v2.14.7", notes: AppNotes(current: "v2.14.7", releases: [
+                AppRelease(tag: "v2.15.0", date: at(daysAgo: 4, hour: 9, minute: 40),
+                           url: URL(string: "https://example.com/releases/v2.15.0"),
+                           text: ReleaseText.clean("- Better text recognition for Arabic receipts\n- Faster search"))
+            ]),
+            containers: [
+                container("paperless_webserver", "Restarting", update: true),
+                container("paperless_db", "Up 2 days (healthy)"),
+                container("paperless_broker", "Up 2 days (healthy)")
+            ],
+            op: AppOperation(busy: true, text: "ينزّل النسخة الجديدة…", result: nil)
+        )
+        let alerts = ManagedApp(
+            project: "ntfy", cloudApp: nil, title: "ntfy", state: .running, update: false,
+            version: "v2.11.0", notes: nil,
+            containers: [container("ntfy", "Up 2 days")],
+            op: nil
+        )
+        var monitor = ManagedApp(
+            project: "uptime-kuma", cloudApp: nil, title: "Uptime Kuma", state: .stopped, update: false,
+            version: nil, notes: nil,
+            containers: [container("uptime-kuma", "Exited (0) 5 hours ago")],
+            op: nil
+        )
+        monitor.containers[0].state = .stopped
+        return [photos, drive, pass, papers, alerts, monitor]
+    }
+
     /// The demo with things wrong (`-screen problems`): the passwords app stopped, drive E unplugged, and this
     /// morning's backup failed because of it.
     static func withProblems(_ base: CloudStatus) -> CloudStatus {

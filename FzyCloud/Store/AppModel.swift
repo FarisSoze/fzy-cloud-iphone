@@ -2,6 +2,7 @@ import Foundation
 import Observation
 import SwiftUI
 import UIKit
+import WidgetKit
 
 enum AppTab: Hashable {
     case home, events, report
@@ -9,8 +10,44 @@ enum AppTab: Hashable {
 
 /// `-screen <name>` for simulator screenshots. Besides the healthy screens: offline = Home with the PC not answering
 /// (the last status kept), cloudoff = the cloud turned off, problems = an app down, drive E unplugged and a failed backup.
+/// apps = the "كل التطبيقات" sheet, appdetail = the photos app's sheet (an update with notes), mode = the mode switcher.
 enum DemoScreen: String {
-    case welcome, home, backup, events, report, settings, offline, cloudoff, problems
+    case welcome, home, backup, events, report, settings, offline, cloudoff, problems, apps, appdetail, mode
+}
+
+/// A sheet over Home.
+enum HomeSheet: Identifiable, Equatable {
+    case apps
+    case app(AppRef)
+    case mode
+
+    var id: String {
+        switch self {
+        case .apps: return "apps"
+        case .app(let ref): return "app-" + ref.id
+        case .mode: return "mode"
+        }
+    }
+}
+
+/// Which app a detail sheet is about: a Home tile (known before `/v1/apps` has answered) or a project from the list.
+struct AppRef: Hashable, Identifiable {
+    var cloudApp: CloudApp?
+    var project: String?
+
+    var id: String { project ?? cloudApp?.rawValue ?? "" }
+}
+
+enum AppActionKind: Equatable {
+    case update, restart
+}
+
+/// A message under an app's actions, the mode switcher or the photo processing switch.
+struct ControlNotice: Equatable {
+    var tone: StatusTone
+    var text: String
+    /// The update was refused because the database backup is old: offer "انسخ الآن" and "حدّث على أي حال".
+    var needsBackup = false
 }
 
 enum PairingState: Equatable {
@@ -137,10 +174,50 @@ final class AppModel {
     /// Background App Refresh is off for this app (or the whole phone), so the backup alerts can't run.
     private(set) var backgroundRefreshBlocked = false
 
+    // MARK: Remote control
+
+    var homeSheet: HomeSheet?
+    /// Every app the PC runs (`/v1/apps`), loaded when a tile, the list or Siri needs it.
+    private(set) var managedApps: [ManagedApp] = []
+    private(set) var appsLoaded = false
+    private(set) var appsError: APIError?
+    /// The PC is looking for updates (about a minute).
+    private(set) var appsChecking = false
+    private(set) var appsCheckedAt: Date?
+    /// A refusal from "افحص التحديثات".
+    private(set) var appsNotice: String?
+    /// Projects with an update or restart request on its way (or waiting for Face ID), and which one.
+    private(set) var appRequests: [String: AppActionKind] = [:]
+    /// Projects whose update or restart finished while this app was watching (so "تم" is news, not history).
+    private(set) var finishedHere: Set<String> = []
+    /// What the last request on an app said (project → message). The PC's own `op` covers the rest.
+    private(set) var appNotices: [String: ControlNotice] = [:]
+    /// The mode being switched to (Face ID, then the request).
+    private(set) var modeSwitching: PCMode?
+    private(set) var modeNotice: ControlNotice?
+    /// The photo processing switch's new position while Face ID and the request run.
+    private(set) var photosPending: Bool?
+    private(set) var photosNotice: ControlNotice?
+    /// Haptics: something the owner asked for went through / was refused.
+    private(set) var controlSuccessCount = 0
+    private(set) var controlWarningCount = 0
+    @ObservationIgnored private var appsPoll: Task<Void, Never>?
+    @ObservationIgnored private var appsPollID = 0
+    @ObservationIgnored private var appsRequest = 0
+    /// Keep polling at least until then: right after a request the PC may not report the work as busy yet.
+    @ObservationIgnored private var pollAtLeastUntil = Date.distantPast
+
+    // MARK: Widget
+
+    @ObservationIgnored private var lastSnapshot: CloudSnapshot?
+    @ObservationIgnored private var lastSnapshotWrite: Date?
+
     // MARK: Demo
 
     @ObservationIgnored private var demoBackupEnds: Date?
     @ObservationIgnored private var demoLastBackup: Date?
+    @ObservationIgnored private var demoMode: PCMode = .normal
+    @ObservationIgnored private var demoPhotosPaused = false
 
     init(arguments: [String] = ProcessInfo.processInfo.arguments) {
         let demo = arguments.contains("-demo")
@@ -161,6 +238,12 @@ final class AppModel {
                 selectedTab = .report
             } else if screen == .settings {
                 showSettings = true
+            } else if screen == .apps {
+                homeSheet = .apps
+            } else if screen == .appdetail {
+                homeSheet = .app(AppRef(cloudApp: .photos, project: nil))
+            } else if screen == .mode {
+                homeSheet = .mode
             }
             isPaired = screen != .welcome
             if isPaired { loadDemoData() }
@@ -173,6 +256,7 @@ final class AppModel {
             backgroundAlerts = Prefs.backgroundAlerts
             appLinks = Prefs.appLinks
             notifyInfo = Prefs.notify
+            if !isPaired { publishSnapshot() }
         }
     }
 
@@ -337,6 +421,7 @@ final class AppModel {
             if let issue = classify(error) {
                 statusError = issue
                 updateBackupRunning()
+                publishSnapshot()
                 // The events come from the same PC: no need to wait for a second timeout.
                 if issue.isUnreachable {
                     eventsError = issue
@@ -433,6 +518,7 @@ final class AppModel {
         let session = token
         backupStarting = true
         defer { backupStarting = false }
+        guard await authorize("تأكيد بدء النسخ الاحتياطي"), session == token, isPaired else { return }
         do {
             let result = try await client.startBackup()
             guard session == token, isPaired else { return }
@@ -479,6 +565,7 @@ final class AppModel {
     func openEvents() {
         guard isPaired else { return }
         showSettings = false
+        homeSheet = nil
         selectedTab = .events
         markEventsSeen()
     }
@@ -497,6 +584,11 @@ final class AppModel {
             }
         case "events":
             openEvents()
+        case "home":
+            // The widget: the app opens on Home.
+            guard isPaired else { return }
+            showSettings = false
+            selectedTab = .home
         default:
             break
         }
@@ -631,6 +723,8 @@ final class AppModel {
     func enterDemo() {
         isDemo = true
         if demoScreen == .welcome { demoScreen = nil }
+        demoMode = .normal
+        demoPhotosPaused = false
         deviceName = DemoData.deviceName
         serverURL = DemoData.server
         pairing = .idle
@@ -647,6 +741,9 @@ final class AppModel {
         demoScreen = nil
         demoBackupEnds = nil
         demoLastBackup = nil
+        demoMode = .normal
+        demoPhotosPaused = false
+        homeSheet = nil
         showSettings = false
         selectedTab = .home
         resetData()
@@ -658,6 +755,423 @@ final class AppModel {
         appLinks = Prefs.appLinks
         notifyInfo = Prefs.notify
         isPaired = token != nil && serverURL != nil
+    }
+
+    // MARK: Remote control
+
+    var currentMode: PCMode? { PCMode(raw: status?.mode) }
+
+    /// The photo processing switch: the new position while it is being confirmed, then what the PC says.
+    var photosPausedShown: Bool { photosPending ?? status?.photosPaused ?? false }
+
+    /// Apps with an update ready: from the list once it has loaded, otherwise the status's count.
+    var updatesCount: Int {
+        appsLoaded && appsError == nil ? managedApps.filter(\.update).count : (status?.updates ?? 0)
+    }
+
+    /// Why the remote controls can't be used right now (nil = they can).
+    var controlBlockedReason: String? {
+        guard let error = statusError else { return nil }
+        switch error {
+        case .offline: return "الجوال مو متصل بالإنترنت، تقدر تتحكم أول ما يرجع."
+        case .unreachable: return "الكمبيوتر ما يرد الحين، تقدر تتحكم أول ما يرجع."
+        default: return "ما قدرت أوصل للكمبيوتر الحين، جرّب بعد شوي."
+        }
+    }
+
+    func managedApp(for ref: AppRef) -> ManagedApp? {
+        if let project = ref.project {
+            return managedApps.first { $0.project == project }
+        }
+        if let cloudApp = ref.cloudApp {
+            return managedApps.first { $0.cloudApp == cloudApp }
+        }
+        return nil
+    }
+
+    /// Fetches `/v1/apps`. Keeps polling every 2.5 s while an update, a restart or a check is running.
+    func loadApps() async {
+        if isDemo {
+            loadDemoApps()
+            return
+        }
+        guard isPaired, let client = makeClient() else { return }
+        let session = token
+        appsRequest += 1
+        let request = appsRequest
+        do {
+            let response = try await client.apps()
+            guard request == appsRequest, session == token, isPaired else { return }
+            applyApps(response)
+        } catch {
+            guard request == appsRequest, session == token, isPaired else { return }
+            if let issue = classify(error) {
+                appsError = issue
+                appsLoaded = true
+            }
+        }
+    }
+
+    /// "افحص التحديثات". Reads only, so no Face ID.
+    func checkUpdates() async {
+        guard !appsChecking else { return }
+        appsNotice = nil
+        if isDemo {
+            withAnimation(Self.motion) { appsChecking = true }
+            try? await Task.sleep(for: .seconds(3))
+            guard isDemo else { return }
+            withAnimation(Self.motion) { appsChecking = false }
+            appsCheckedAt = Date()
+            announce("خلص فحص التحديثات")
+            return
+        }
+        guard let client = makeClient() else { return }
+        let session = token
+        withAnimation(Self.motion) { appsChecking = true }
+        do {
+            _ = try await client.checkUpdates()
+            guard session == token, isPaired else { return }
+            announce("بدأ فحص التحديثات")
+            pollAtLeastUntil = Date().addingTimeInterval(10)
+            startAppsPolling()
+        } catch {
+            guard session == token, isPaired else { return }
+            appsChecking = false
+            if let issue = classify(error) {
+                appsNotice = issue.message
+                controlWarningCount += 1
+                announce(issue.message)
+            }
+        }
+    }
+
+    /// "حدّث": Face ID, then `POST /v1/apps/update`. `force` = "حدّث على أي حال" after the old-backup warning.
+    func updateApp(_ project: String, force: Bool = false) async {
+        await runAppAction(project, update: true, force: force)
+    }
+
+    /// "أعد التشغيل": Face ID, then `POST /v1/apps/restart`.
+    func restartApp(_ project: String) async {
+        await runAppAction(project, update: false, force: false)
+    }
+
+    /// "انسخ الآن" from an update that was refused because the database backup is old.
+    func backUpBeforeUpdate(_ project: String) async {
+        let started = backupStartCount
+        await startBackup()
+        if backupStartCount > started {
+            appNotices[project] = ControlNotice(
+                tone: .neutral,
+                text: "بدأ النسخ. حدّث بعد ما يخلص، تشوف تقدّمه في الرئيسية."
+            )
+        } else if let message = backupMessage {
+            appNotices[project] = ControlNotice(tone: .bad, text: message, needsBackup: true)
+        }
+    }
+
+    func clearAppNotice(_ project: String) {
+        appNotices[project] = nil
+    }
+
+    /// Face ID, then `POST /v1/mode`. The phone's own connection stays up in every mode.
+    func setMode(_ mode: PCMode) async {
+        guard modeSwitching == nil, mode != currentMode else { return }
+        modeNotice = nil
+        modeSwitching = mode
+        defer { modeSwitching = nil }
+        let session = token
+        guard await authorize("تأكيد تغيير وضع الكمبيوتر"), session == token, isPaired else { return }
+
+        if isDemo {
+            try? await Task.sleep(for: .milliseconds(700))
+            guard isDemo else { return }
+            demoMode = mode
+            withAnimation(Self.motion) { status?.mode = mode.rawValue }
+            modeNotice = ControlNotice(tone: .good, text: mode.sentence)
+            controlSuccessCount += 1
+            announce(mode.sentence)
+            return
+        }
+        guard let client = makeClient() else { return }
+        do {
+            let result = try await client.setMode(mode)
+            guard session == token, isPaired else { return }
+            if !result.ok && result.mode == nil {
+                let text = result.message ?? "ما تغيّر الوضع. جرّب مرة ثانية."
+                modeNotice = ControlNotice(tone: .bad, text: text)
+                controlWarningCount += 1
+                announce(text)
+                return
+            }
+            let applied = PCMode(raw: result.mode) ?? mode
+            withAnimation(Self.motion) { status?.mode = applied.rawValue }
+            let text = Self.nonEmpty(result.message) ?? applied.sentence
+            modeNotice = ControlNotice(tone: .good, text: text)
+            controlSuccessCount += 1
+            announce(text)
+            publishSnapshot()
+            await refresh(events: false)
+        } catch {
+            guard session == token, isPaired else { return }
+            if let issue = classify(error) {
+                modeNotice = ControlNotice(tone: .bad, text: issue.message)
+                controlWarningCount += 1
+                announce(issue.message)
+            }
+        }
+    }
+
+    /// The photo processing switch: Face ID, then `POST /v1/photos/pause`. A refusal puts the switch back.
+    func setPhotosPaused(_ paused: Bool) async {
+        guard photosPending == nil else { return }
+        photosNotice = nil
+        photosPending = paused
+        defer { photosPending = nil }
+        let session = token
+        let reason = paused ? "تأكيد إيقاف معالجة الصور" : "تأكيد تشغيل معالجة الصور"
+        guard await authorize(reason), session == token, isPaired else { return }
+        let done = paused ? "وقفت معالجة الصور" : "رجعت معالجة الصور تشتغل"
+
+        if isDemo {
+            try? await Task.sleep(for: .milliseconds(500))
+            guard isDemo else { return }
+            demoPhotosPaused = paused
+            status?.photosPaused = paused
+            controlSuccessCount += 1
+            announce(done)
+            return
+        }
+        guard let client = makeClient() else { return }
+        do {
+            let result = try await client.setPhotosPaused(paused)
+            guard session == token, isPaired else { return }
+            if !result.ok && result.paused == nil {
+                let text = result.message ?? "ما قدرت أغيّر معالجة الصور. جرّب مرة ثانية."
+                photosNotice = ControlNotice(tone: .bad, text: text)
+                controlWarningCount += 1
+                announce(text)
+                return
+            }
+            status?.photosPaused = result.paused ?? paused
+            controlSuccessCount += 1
+            announce(done)
+            publishSnapshot()
+        } catch {
+            guard session == token, isPaired else { return }
+            if let issue = classify(error) {
+                photosNotice = ControlNotice(tone: .bad, text: issue.message)
+                controlWarningCount += 1
+                announce(issue.message)
+            }
+        }
+    }
+
+    private func runAppAction(_ project: String, update: Bool, force: Bool) async {
+        guard appRequests[project] == nil,
+              let app = managedApps.first(where: { $0.project == project }),
+              !app.isBusy else { return }
+        appRequests[project] = update ? .update : .restart
+        defer { appRequests[project] = nil }
+        finishedHere.remove(project)
+        appNotices[project] = nil
+        let session = token
+        let name = app.displayName
+        let reason = update ? "تأكيد تحديث \(name)" : "تأكيد إعادة تشغيل \(name)"
+        guard await authorize(reason), session == token, isPaired else { return }
+
+        if isDemo {
+            runDemoAction(project, update: update)
+            return
+        }
+        guard let client = makeClient() else { return }
+        do {
+            let result: AppActionResult
+            if update {
+                result = try await client.updateApp(project: project, force: force)
+            } else {
+                result = try await client.restartApp(project: project)
+            }
+            guard session == token, isPaired else { return }
+            if result.started {
+                let text = Self.nonEmpty(result.message) ?? (update ? "بدأ التحديث…" : "يعيد التشغيل…")
+                markBusy(project, text: text)
+                controlSuccessCount += 1
+                announce(update ? "بدأ تحديث \(name)" : "بدأت إعادة تشغيل \(name)")
+                pollAtLeastUntil = Date().addingTimeInterval(12)
+                startAppsPolling()
+            } else {
+                let needsBackup = result.result == .needsBackup
+                let fallback = update ? "ما قدرت أبدأ التحديث الحين." : "ما قدرت أعيد تشغيله الحين."
+                let text = Self.nonEmpty(result.message) ?? fallback
+                appNotices[project] = ControlNotice(tone: needsBackup ? .warning : .bad, text: text, needsBackup: needsBackup)
+                controlWarningCount += 1
+                announce(text)
+            }
+        } catch {
+            guard session == token, isPaired else { return }
+            if let issue = classify(error) {
+                appNotices[project] = ControlNotice(tone: .bad, text: issue.message)
+                controlWarningCount += 1
+                announce(issue.message)
+            }
+        }
+    }
+
+    /// Shows the work as started right away; the next poll brings the PC's own words.
+    private func markBusy(_ project: String, text: String) {
+        guard let index = managedApps.firstIndex(where: { $0.project == project }) else { return }
+        withAnimation(Self.motion) {
+            managedApps[index].op = AppOperation(busy: true, text: text, result: nil)
+        }
+    }
+
+    private func applyApps(_ response: AppsResponse) {
+        // Work that just finished says how it went.
+        for app in response.apps {
+            if let old = managedApps.first(where: { $0.project == app.project }), old.isBusy, !app.isBusy {
+                reportFinished(app)
+            }
+        }
+        let wasChecking = appsChecking
+        // Right after "افحص التحديثات" the PC may not say `checking` yet.
+        let checking = response.checking || (wasChecking && Date() < pollAtLeastUntil)
+        withAnimation(Self.motion) {
+            managedApps = response.apps
+            appsChecking = checking
+        }
+        if wasChecking && !checking {
+            let count = response.apps.filter(\.update).count
+            announce(count == 0 ? "خلص الفحص، ما فيه تحديثات" : "خلص الفحص")
+        }
+        appsCheckedAt = response.checkedAt
+        appsError = nil
+        appsLoaded = true
+        if appsNeedPolling { startAppsPolling() }
+    }
+
+    private func reportFinished(_ app: ManagedApp) {
+        guard let op = app.op, let result = op.result else { return }
+        finishedHere.insert(app.project)
+        let text = Self.nonEmpty(op.text)
+        switch result {
+        case .ok:
+            controlSuccessCount += 1
+            announce(text ?? "خلصت العملية على \(app.displayName)")
+        case .bad:
+            controlWarningCount += 1
+            announce(text ?? "ما نجحت العملية على \(app.displayName)")
+        case .needsBackup:
+            controlWarningCount += 1
+            announce(text ?? "نسخة قواعد البيانات قديمة")
+        }
+    }
+
+    private var appsNeedPolling: Bool {
+        appsChecking || managedApps.contains(where: { $0.isBusy }) || Date() < pollAtLeastUntil
+    }
+
+    private func startAppsPolling() {
+        guard appsPoll == nil, !isDemo, isPaired else { return }
+        appsPollID += 1
+        let id = appsPollID
+        appsPoll = Task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(2500))
+                if Task.isCancelled { break }
+                await loadApps()
+                if !appsNeedPolling { break }
+            }
+            if appsPollID == id { appsPoll = nil }
+        }
+    }
+
+    private func stopAppsPolling() {
+        appsPoll?.cancel()
+        appsPoll = nil
+    }
+
+    /// Face ID or the passcode before a change. Demo mode changes nothing real, so it doesn't ask.
+    private func authorize(_ reason: String) async -> Bool {
+        if isDemo { return true }
+        return await OwnerCheck.confirm(reason)
+    }
+
+    private func loadDemoApps() {
+        guard !appsLoaded else { return }
+        managedApps = DemoData.apps()
+        appsCheckedAt = Date().addingTimeInterval(-3 * 3600)
+        appsError = nil
+        appsLoaded = true
+    }
+
+    /// Demo mode: an update or restart that takes a few seconds and works.
+    private func runDemoAction(_ project: String, update: Bool) {
+        markBusy(project, text: update ? "ينزّل النسخة الجديدة…" : "يعيد التشغيل…")
+        announce(update ? "بدأ التحديث" : "بدأت إعادة التشغيل")
+        Task {
+            try? await Task.sleep(for: .seconds(update ? 6 : 3))
+            guard isDemo, let index = managedApps.firstIndex(where: { $0.project == project }) else { return }
+            var app = managedApps[index]
+            app.op = AppOperation(busy: false, text: update ? "تم التحديث" : "رجع اشتغل", result: .ok)
+            app.state = .running
+            if update {
+                app.version = app.latestTag ?? app.version
+                app.update = false
+                app.containers = app.containers.map { container in
+                    var copy = container
+                    copy.update = false
+                    return copy
+                }
+            }
+            withAnimation(Self.motion) { managedApps[index] = app }
+            reportFinished(app)
+        }
+    }
+
+    // MARK: Widget
+
+    /// Saves what the Home-screen widget shows, and asks it to redraw when that changed. Demo mode writes nothing.
+    private func publishSnapshot() {
+        guard !isDemo else { return }
+        let snapshot: CloudSnapshot
+        if isPaired {
+            // Nothing to say before the first answer (or failure).
+            guard status != nil || statusError != nil else { return }
+            let header = self.header
+            let tone: CloudSnapshot.Tone
+            switch header.tone {
+            case .good: tone = .good
+            case .warning: tone = .warning
+            case .bad: tone = .bad
+            case .neutral: tone = .neutral
+            }
+            let backup = status?.backup
+            snapshot = CloudSnapshot(
+                paired: true,
+                tone: tone,
+                title: header.title,
+                live: isLive,
+                lastBackup: backup?.lastFiles?.at,
+                backupFailed: backup?.health(running: false) == .failed,
+                mode: status?.mode,
+                photosPaused: status?.photosPaused ?? false,
+                updatedAt: lastUpdated
+            )
+        } else {
+            snapshot = CloudSnapshot(
+                paired: false, tone: .neutral, title: "", live: false, lastBackup: nil,
+                backupFailed: false, mode: nil, photosPaused: false, updatedAt: nil
+            )
+        }
+        let changed = !snapshot.sameContent(as: lastSnapshot)
+        let old = lastSnapshotWrite.map { Date().timeIntervalSince($0) > 600 } ?? true
+        guard changed || old else { return }
+        guard CloudSnapshot.write(snapshot) else { return }
+        lastSnapshot = snapshot
+        lastSnapshotWrite = Date()
+        if changed {
+            WidgetCenter.shared.reloadTimelines(ofKind: CloudSnapshot.widgetKind)
+        }
     }
 
     // MARK: Background alerts
@@ -693,8 +1207,10 @@ final class AppModel {
         switch phase {
         case .background:
             if backgroundAlerts && !isDemo && isPaired { BackgroundRefresh.schedule() }
+            stopAppsPolling()
         case .active:
             rollDay()
+            if appsLoaded && appsNeedPolling { startAppsPolling() }
             refreshInstalledApps()
             checkBackgroundRefresh()
             if !isDemo && isPaired {
@@ -769,6 +1285,7 @@ final class AppModel {
         lastUpdated = Date()
         learnLinks(from: fresh)
         updateBackupRunning()
+        publishSnapshot()
     }
 
     /// The PC keeps `backup.lastError` (a failed "انسخ الآن") until the next backup started by hand, even after later
@@ -912,10 +1429,12 @@ final class AppModel {
         notifyInfo = nil
         resetData()
         showSettings = false
+        homeSheet = nil
         pendingPair = nil
         selectedTab = .home
         welcomeNotice = notice
         isPaired = false
+        publishSnapshot()
 
         if let waiting {
             welcomeNotice = nil
@@ -940,6 +1459,19 @@ final class AppModel {
         selectedReportID = nil
         backupMessage = nil
         updateBackupRunning()
+        stopAppsPolling()
+        managedApps = []
+        appsLoaded = false
+        appsError = nil
+        appsChecking = false
+        appsCheckedAt = nil
+        appsNotice = nil
+        appNotices = [:]
+        appRequests = [:]
+        finishedHere = []
+        modeNotice = nil
+        photosNotice = nil
+        pollAtLeastUntil = .distantPast
     }
 
     private func loadDemoData() {
@@ -950,6 +1482,8 @@ final class AppModel {
         }
         let running = demoScreen == .backup || demoBackupEnds != nil
         var demo = DemoData.status(running: running, lastBackup: demoLastBackup)
+        demo.mode = demoMode.rawValue
+        demo.photosPaused = demoPhotosPaused
         if demoScreen == .cloudoff { demo.cloudOff = true }
         if demoScreen == .problems { demo = DemoData.withProblems(demo) }
         withAnimation(Self.motion) {
@@ -969,6 +1503,7 @@ final class AppModel {
             reportHistory = DemoData.history
         }
         reportLoaded = true
+        loadDemoApps()
         rollDay()
         if selectedTab == .events { markEventsSeen() }
     }

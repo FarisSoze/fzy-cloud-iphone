@@ -1,5 +1,8 @@
 #!/bin/sh
-# Archives the app without code signing and packs it as out/<name>. Usage: sh scripts/ipa.sh fzy-cloud-unsigned.ipa
+# Archives the app (with its widget) and packs it as out/<name>. Usage: sh scripts/ipa.sh fzy-cloud-unsigned.ipa
+# No certificate on the runner: the archive is built without signing, then signed ad hoc (codesign identity "-") with
+# the entitlements in Config/, so the App Group travels inside both binaries. The owner's sideload signer reads it from
+# there and keeps the app and the widget sharing their data. It is still not signed with any real certificate.
 set -e
 NAME="$1"
 ROOT="$(pwd)"
@@ -10,5 +13,23 @@ xcodebuild -project FzyCloud.xcodeproj -scheme FzyCloud -configuration Release -
   CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" > build.log 2>&1 || { grep -nE "error:|fatal|ARCHIVE FAILED" -A3 build.log || tail -n 150 build.log; exit 1; }
 mkdir -p build/Payload out
 cp -R build/App.xcarchive/Products/Applications/*.app build/Payload/
+APP="build/Payload/FzyCloud.app"
+WIDGET="$APP/PlugIns/FzyWidget.appex"
+if [ ! -d "$WIDGET" ]; then
+  echo "error: the widget is not inside $APP/PlugIns"
+  ls -la "$APP" "$APP/PlugIns" 2>/dev/null || true
+  exit 1
+fi
+# Inside out: the widget first, then the app that seals it.
+codesign --force --sign - --timestamp=none --generate-entitlement-der --entitlements Config/FzyWidget.entitlements "$WIDGET"
+codesign --force --sign - --timestamp=none --generate-entitlement-der --entitlements Config/FzyCloud.entitlements "$APP"
+for BUNDLE in "$WIDGET" "$APP"; do
+  if ! codesign -d --entitlements - "$BUNDLE" 2>&1 | grep -q "group.io.github.farissoze.fzycloud.emil"; then
+    echo "error: no App Group entitlement in $BUNDLE"
+    codesign -d --entitlements - "$BUNDLE" 2>&1 || true
+    exit 1
+  fi
+done
+codesign --verify --deep --strict "$APP" && echo "ad-hoc signed with the App Group: $APP"
 (cd build && zip -qry "$ROOT/out/$NAME" Payload)
 echo "packed out/$NAME"

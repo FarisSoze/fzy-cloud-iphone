@@ -92,13 +92,59 @@ struct APIClient: Sendable {
         _ = try await send("POST", "/v1/unpair")
     }
 
+    // MARK: Remote control
+
+    func apps() async throws -> AppsResponse {
+        let response = try await send("GET", "/v1/apps")
+        return try decode(AppsResponse.self, from: response.data)
+    }
+
+    /// 200 = started; 409 = refused with an Arabic reason and `result` (`bad` or `needsBackup`).
+    func updateApp(project: String, force: Bool) async throws -> AppActionResult {
+        let response = try await send("POST", "/v1/apps/update", body: ["project": project, "force": force], acceptedCodes: [409])
+        return actionResult(response)
+    }
+
+    func restartApp(project: String) async throws -> AppActionResult {
+        let response = try await send("POST", "/v1/apps/restart", body: ["project": project], acceptedCodes: [409])
+        return actionResult(response)
+    }
+
+    /// Asks the PC to look for updates again (takes about a minute; `/v1/apps` says `checking` meanwhile).
+    func checkUpdates() async throws -> Bool {
+        let response = try await send("POST", "/v1/apps/check")
+        let result = try? JSONDecoder().decode(AppActionResult.self, from: response.data)
+        return result?.started ?? true
+    }
+
+    func setMode(_ mode: PCMode) async throws -> SwitchResult {
+        let response = try await send("POST", "/v1/mode", body: ["mode": mode.rawValue])
+        return (try? JSONDecoder().decode(SwitchResult.self, from: response.data)) ?? SwitchResult(ok: true, mode: mode.rawValue)
+    }
+
+    func setPhotosPaused(_ paused: Bool) async throws -> SwitchResult {
+        let response = try await send("POST", "/v1/photos/pause", body: ["paused": paused])
+        return (try? JSONDecoder().decode(SwitchResult.self, from: response.data)) ?? SwitchResult(ok: true, paused: paused)
+    }
+
+    private func actionResult(_ response: (data: Data, code: Int)) -> AppActionResult {
+        var result = (try? JSONDecoder().decode(AppActionResult.self, from: response.data)) ?? AppActionResult()
+        if response.code == 409 {
+            result.started = false
+            if result.result == nil { result.result = .bad }
+        } else if (try? JSONSerialization.jsonObject(with: response.data) as? [String: Any])?["started"] == nil {
+            result.started = true
+        }
+        return result
+    }
+
     // MARK: Plumbing
 
     private func send(
         _ method: String,
         _ path: String,
         query: [URLQueryItem] = [],
-        body: [String: String]? = nil,
+        body: [String: Any]? = nil,
         authorized: Bool = true,
         acceptedCodes: Set<Int> = []
     ) async throws -> (data: Data, code: Int) {
@@ -119,7 +165,7 @@ struct APIClient: Sendable {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
         if method != "GET" {
-            request.httpBody = try? JSONSerialization.data(withJSONObject: body ?? [String: String]())
+            request.httpBody = try? JSONSerialization.data(withJSONObject: body ?? [String: Any]())
             request.setValue("application/json; charset=utf-8", forHTTPHeaderField: "Content-Type")
         }
 

@@ -20,6 +20,8 @@ struct CloudStatus: Equatable, Sendable {
     var notify: NotifyInfo? = nil
     /// The PC's offset from UTC in minutes; every time the API sends is the PC's local time.
     var utcOffset: Int? = nil
+    /// Immich's background processing (thumbnails, faces, search) is paused. Nil from a PC that doesn't say.
+    var photosPaused: Bool? = nil
 }
 
 extension CloudStatus: Decodable {
@@ -41,6 +43,7 @@ extension CloudStatus: Decodable {
         healthy = c.bool("healthy")
         notify = c.object(NotifyInfo.self, "notify")
         utcOffset = c.int("utcOffset")
+        photosPaused = c.bool("photosPaused")
     }
 }
 

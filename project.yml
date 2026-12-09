@@ -17,6 +17,11 @@ targets:
     platform: iOS
     sources:
       - path: FzyCloud
+      # The widget's snapshot (CloudSnapshot.swift): built into both the app and the widget.
+      - path: Shared
+    dependencies:
+      # Embedded in FzyCloud.app/PlugIns.
+      - target: FzyWidget
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.farissoze.fzycloud.emil
@@ -28,6 +33,8 @@ targets:
         INFOPLIST_FILE: FzyCloud/Info.plist
         ENABLE_PREVIEWS: YES
         CODE_SIGN_STYLE: Manual
+        # The App Group shared with the widget. scripts/ipa.sh signs these in (ad hoc) for the sideload signer.
+        CODE_SIGN_ENTITLEMENTS: Config/FzyCloud.entitlements
     scheme:
       testTargets:
         - FzyCloudUITests
@@ -53,6 +60,35 @@ targets:
         LSApplicationQueriesSchemes: [immich, bitwarden, opencloud, x-paperless, ntfy]
         UIBackgroundModes: [fetch]
         BGTaskSchedulerPermittedIdentifiers: [io.github.farissoze.fzycloud.refresh]
+        NSFaceIDUsageDescription: "يطلب التطبيق Face ID قبل أي تغيير على الكمبيوتر: التحديث، إعادة التشغيل، تغيير الوضع، معالجة الصور، والنسخ."
+  # Home-screen widget (small and medium). Reads the snapshot the app saves in the App Group; never talks to the PC.
+  FzyWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: FzyWidget
+      - path: Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.farissoze.fzycloud.emil.widget
+        PRODUCT_NAME: FzyWidget
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: NO
+        INFOPLIST_FILE: FzyWidget/Info.plist
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_ENTITLEMENTS: Config/FzyWidget.entitlements
+        SKIP_INSTALL: YES
+    info:
+      path: FzyWidget/Info.plist
+      properties:
+        CFBundleDisplayName: Fzy Emil
+        CFBundleDevelopmentRegion: ar
+        CFBundleLocalizations: [ar]
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
   # Accessibility audit + crash check in the simulator (scripts/a11y.sh). Never part of the IPA.
   FzyCloudUITests:
     type: bundle.ui-testing

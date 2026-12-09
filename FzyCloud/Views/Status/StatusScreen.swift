@@ -10,19 +10,28 @@ struct StatusScreen: View {
     init() {}
 
     var body: some View {
+        @Bindable var model = model
         let header = model.header
 
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 34) {
-                    StatusHero(state: header, glyph: heroGlyph(for: header), showsDemo: model.showsDemoBadge) {
-                        await model.refresh()
+                    VStack(spacing: 16) {
+                        StatusHero(state: header, glyph: heroGlyph(for: header), showsDemo: model.showsDemoBadge) {
+                            await model.refresh()
+                        }
+                        // The PC's mode and paused photo processing, only when they are not the usual.
+                        ModeBadges()
                     }
 
                     BackupPanel()
                         .id(backupAnchor)
 
                     AppsGrid(tiles: model.appTiles)
+
+                    if model.status != nil {
+                        ControlSection()
+                    }
 
                     if let status = model.status {
                         // While the PC is not answering these are the last values it sent: said in words (and with
@@ -54,6 +63,19 @@ struct StatusScreen: View {
                 try? await Task.sleep(for: .milliseconds(450))
                 proxy.scrollTo(backupAnchor, anchor: .top)
             }
+        }
+        .sheet(item: $model.homeSheet) { sheet in
+            Group {
+                switch sheet {
+                case .apps:
+                    AllAppsSheet()
+                case .app(let ref):
+                    AppDetailSheet(ref: ref)
+                case .mode:
+                    ModeSheet()
+                }
+            }
+            .controlSheet(model)
         }
     }
 

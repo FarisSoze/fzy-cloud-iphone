@@ -61,9 +61,11 @@ struct AppsGrid: View {
     }
 }
 
-/// One app: its icon, its name and its state. Opens the app (or its website, or its App Store page).
+/// One app: its icon, its name and its state. Opens the app's sheet (state, update, restart, open); the long press
+/// still opens the app itself, its website or its App Store page.
 private struct AppCard: View {
     private let tile: AppTileInfo
+    @Environment(AppModel.self) private var model
 
     init(tile: AppTileInfo) {
         self.tile = tile
@@ -71,18 +73,26 @@ private struct AppCard: View {
 
     var body: some View {
         let app = tile.app
+        let managed = model.managedApp(for: AppRef(cloudApp: app, project: nil))
 
         Button {
-            AppLauncher.open(app, web: tile.url)
+            model.homeSheet = .app(AppRef(cloudApp: app, project: nil))
         } label: {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .top) {
                     TileIcon(name: app.imageName, size: 48)
                         .opacity(tile.state == .cloudOff ? 0.45 : 1)
                     Spacer(minLength: 8)
-                    FzyGlyph("Icon/OpenApp", size: 15, relativeTo: .footnote)
-                        .foregroundStyle(Palette.inkMuted)
-                        .accessibilityHidden(true)
+                    if managed?.isBusy == true {
+                        InlineSpinner()
+                    } else if managed?.update == true {
+                        UpdateBadge()
+                            .accessibilityHidden(true)
+                    } else {
+                        FzyGlyph("Icon/Forward", size: 13, relativeTo: .footnote)
+                            .foregroundStyle(Palette.inkMuted)
+                            .accessibilityHidden(true)
+                    }
                 }
                 VStack(alignment: .leading, spacing: 4) {
                     Text(app.title)
@@ -111,6 +121,11 @@ private struct AppCard: View {
         .buttonStyle(PressScale())
         .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 24, style: .continuous))
         .contextMenu {
+            Button {
+                AppLauncher.open(app, web: tile.url)
+            } label: {
+                Label("افتح \(app.title)", image: "Icon/OpenApp")
+            }
             if let url = tile.url {
                 Button {
                     AppLauncher.open(url)
@@ -131,14 +146,13 @@ private struct AppCard: View {
                 }
             }
         }
-        .accessibilityLabel("\(app.title)، \(tile.state.caption)")
-        .accessibilityHint(
-            tile.installed
-                ? "يفتح تطبيق \(app.appName)"
-                : (tile.url != nil ? "يفتح الموقع في Safari" : "يفتح صفحة التطبيق في App Store")
-        )
+        .accessibilityLabel("\(app.title)، \(tile.state.caption)\(managed?.update == true ? "، فيه تحديث" : "")")
+        .accessibilityHint("يفتح الحالة والتحديث وإعادة التشغيل")
         // The long-press actions, reachable with VoiceOver too (the Actions rotor).
         .accessibilityActions {
+            Button(tile.installed ? "افتح تطبيق \(app.appName)" : "افتح \(app.title)") {
+                AppLauncher.open(app, web: tile.url)
+            }
             if let url = tile.url {
                 Button("افتح في Safari") {
                     AppLauncher.open(url)
