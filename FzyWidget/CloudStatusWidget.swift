@@ -2,7 +2,8 @@ import SwiftUI
 import WidgetKit
 
 /// The Home-screen widget: is everything fine, when the last backup ran, and the PC's mode.
-/// It only reads the snapshot the app saves in the App Group after each refresh; it never talks to the PC.
+/// It fetches the status itself (`StatusFetch`, with the read-only key the app saved) about every 15–30 minutes, as iOS
+/// allows, and falls back to the last snapshot saved in the App Group when the PC doesn't answer.
 @main
 struct FzyWidgetBundle: WidgetBundle {
     var body: some Widget {
@@ -25,7 +26,7 @@ struct CloudStatusWidget: Widget {
 
 struct SnapshotEntry: TimelineEntry {
     let date: Date
-    /// Nil when there is nothing to read (no App Group, or the app hasn't saved anything yet).
+    /// Nil when there is nothing to show: no widget key and no saved status (not paired, or no App Group).
     let snapshot: CloudSnapshot?
 }
 
@@ -47,17 +48,71 @@ struct SnapshotProvider: TimelineProvider {
     }
 
     func getSnapshot(in context: Context, completion: @escaping (SnapshotEntry) -> Void) {
-        let saved = CloudSnapshot.read()
-        // The widget gallery shows a sample until the app has saved a real status.
-        let shown = context.isPreview && (saved == nil || saved?.paired == false) ? Self.sample : saved
-        completion(SnapshotEntry(date: Date(), snapshot: shown))
+        // The widget gallery: the saved status, or a sample until there is one. Never the network.
+        if context.isPreview {
+            completion(SnapshotEntry(date: Date(), snapshot: Self.savedSnapshot() ?? Self.sample))
+            return
+        }
+        Task {
+            completion(await Self.load())
+        }
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<SnapshotEntry>) -> Void) {
+        Task {
+            let entry = await Self.load()
+            // iOS decides the real time (roughly every 15–30 minutes); the app also asks for a redraw when it has news.
+            completion(Timeline(entries: [entry], policy: .after(entry.date.addingTimeInterval(15 * 60))))
+        }
+    }
+
+    /// The last status saved by the app or by this widget (nil when there is none, or it is from an unpaired phone).
+    private static func savedSnapshot() -> CloudSnapshot? {
+        guard let snapshot = CloudSnapshot.read(), snapshot.paired else { return nil }
+        return snapshot
+    }
+
+    /// Fetches the status with the widget's key and saves it; on failure shows the last saved one, marked not live.
+    private static func load() async -> SnapshotEntry {
         let now = Date()
-        let entry = SnapshotEntry(date: now, snapshot: CloudSnapshot.read())
-        // The app asks for a redraw when the status changes; this only keeps "اليوم / أمس" and the age honest.
-        completion(Timeline(entries: [entry], policy: .after(now.addingTimeInterval(30 * 60))))
+        let saved = savedSnapshot()
+        // No key: nothing is paired ("افتح التطبيق"), or the PC can't give one yet and the app's own snapshot is all there is.
+        guard let auth = WidgetAuth.read() else {
+            return SnapshotEntry(date: now, snapshot: saved)
+        }
+
+        switch await StatusFetch.status(auth) {
+        case .status(var status):
+            let memory = status.hideStaleBackupError(known: saved?.backupErrorText, seen: saved?.backupErrorSeen, now: now)
+            guard var fresh = CloudSnapshot.make(status: status, problem: nil, updatedAt: now) else {
+                return SnapshotEntry(date: now, snapshot: notLive(saved, problem: .other))
+            }
+            fresh.backupErrorText = memory.text
+            fresh.backupErrorSeen = memory.seen
+            // Unpaired while the request ran: the app removed the files, so don't bring the status back.
+            if WidgetAuth.read()?.token == auth.token {
+                CloudSnapshot.write(fresh)
+            }
+            return SnapshotEntry(date: now, snapshot: fresh)
+        case .rejected:
+            // Tell the app (unless it has saved a new key meanwhile); it asks the PC for a new one.
+            if var current = WidgetAuth.read(), current.token == auth.token {
+                current.rejected = true
+                WidgetAuth.write(current)
+            }
+            return SnapshotEntry(date: now, snapshot: notLive(saved, problem: .other))
+        case .failed(let problem):
+            return SnapshotEntry(date: now, snapshot: notLive(saved, problem: problem))
+        }
+    }
+
+    /// The last saved status marked not live; with nothing saved yet, why there is nothing to show.
+    private static func notLive(_ saved: CloudSnapshot?, problem: StatusProblem) -> CloudSnapshot? {
+        if var shown = saved {
+            shown.live = false
+            return shown
+        }
+        return CloudSnapshot.make(status: nil, problem: problem, updatedAt: nil)
     }
 }
 
@@ -243,7 +298,7 @@ private struct WidgetFact: View {
     }
 }
 
-/// No status to show: not paired yet, the App Group isn't there, or the app hasn't saved anything.
+/// Nothing to show: no widget key and no saved status (not paired yet, unpaired, or the App Group isn't there).
 private struct OpenAppPrompt: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {

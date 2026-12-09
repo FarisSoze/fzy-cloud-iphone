@@ -17,7 +17,7 @@ targets:
     platform: iOS
     sources:
       - path: FzyCloud
-      # The widget's snapshot (CloudSnapshot.swift): built into both the app and the widget.
+      # Built into both the app and the widget: the snapshot, the widget's key file and the status model with its mapping.
       - path: Shared
     dependencies:
       # Embedded in FzyCloud.app/PlugIns.
@@ -33,7 +33,7 @@ targets:
         INFOPLIST_FILE: FzyCloud/Info.plist
         ENABLE_PREVIEWS: YES
         CODE_SIGN_STYLE: Manual
-        # The App Group shared with the widget. scripts/ipa.sh signs these in (ad hoc) for the sideload signer.
+        # The App Groups shared with the widget (the signer's group first). scripts/ipa.sh signs these in (ad hoc) for the sideload signer.
         CODE_SIGN_ENTITLEMENTS: Config/FzyCloud.entitlements
     scheme:
       testTargets:
@@ -61,7 +61,8 @@ targets:
         UIBackgroundModes: [fetch]
         BGTaskSchedulerPermittedIdentifiers: [io.github.farissoze.fzycloud.refresh]
         NSFaceIDUsageDescription: "يطلب التطبيق Face ID قبل أي تغيير على الكمبيوتر: التحديث، إعادة التشغيل، تغيير الوضع، معالجة الصور، والنسخ."
-  # Home-screen widget (small and medium). Reads the snapshot the app saves in the App Group; never talks to the PC.
+  # Home-screen widget (small and medium). Fetches GET /v1/status itself with the read-only widget key the app saves in
+  # the App Group (never the phone's token), and falls back to the last saved snapshot.
   FzyWidget:
     type: app-extension
     platform: iOS

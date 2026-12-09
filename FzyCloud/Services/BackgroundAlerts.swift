@@ -55,7 +55,9 @@ enum LocalAlerts {
     }
 }
 
-/// Opt-in background refresh: iOS decides when it runs. Fetches recent events and alerts on new problems.
+/// Background refresh (`BGAppRefreshTask`): iOS decides when it runs. While paired it refreshes the status and the
+/// widget's snapshot (and redraws the widget); with the opt-in alerts on it also fetches recent events and alerts on
+/// new problems. Every run schedules the next one.
 enum BackgroundRefresh {
     /// Must be listed in BGTaskSchedulerPermittedIdentifiers (project.yml), so it is read from there.
     static let taskID: String = {
@@ -65,7 +67,7 @@ enum BackgroundRefresh {
 
     static func schedule() {
         let request = BGAppRefreshTaskRequest(identifier: taskID)
-        request.earliestBeginDate = Date(timeIntervalSinceNow: 20 * 60)
+        request.earliestBeginDate = Date(timeIntervalSinceNow: 15 * 60)
         do {
             try BGTaskScheduler.shared.submit(request)
         } catch {
@@ -77,10 +79,15 @@ enum BackgroundRefresh {
         BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: taskID)
     }
 
+    @MainActor
     static func run() async {
-        guard Prefs.backgroundAlerts else { return }
+        guard Prefs.server != nil, Keychain.readToken() != nil else { return }
         schedule()
-        guard let server = Prefs.server, let token = Keychain.readToken() else { return }
+
+        // The widget: a fresh status, saved and redrawn (the same model the app's screens use).
+        await AppEnvironment.model.refreshInBackground()
+
+        guard Prefs.backgroundAlerts, let server = Prefs.server, let token = Keychain.readToken() else { return }
 
         let client = APIClient(baseURL: server, token: token)
         guard let events = try? await client.events(limit: 20) else { return }

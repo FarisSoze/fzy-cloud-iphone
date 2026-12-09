@@ -23,13 +23,17 @@ fi
 # Inside out: the widget first, then the app that seals it.
 codesign --force --sign - --timestamp=none --generate-entitlement-der --entitlements Config/FzyWidget.entitlements "$WIDGET"
 codesign --force --sign - --timestamp=none --generate-entitlement-der --entitlements Config/FzyCloud.entitlements "$APP"
+# Both groups, in both bundles: the one the owner's certificate grants (it keeps only that one) and our own.
 for BUNDLE in "$WIDGET" "$APP"; do
-  if ! codesign -d --entitlements - "$BUNDLE" 2>&1 | grep -q "group.io.github.farissoze.fzycloud"; then
-    echo "error: no App Group entitlement in $BUNDLE"
-    codesign -d --entitlements - "$BUNDLE" 2>&1 || true
-    exit 1
-  fi
+  ENTITLEMENTS="$(codesign -d --entitlements - "$BUNDLE" 2>&1 || true)"
+  for GROUP in group.65170c5db5fc6542.1 group.io.github.farissoze.fzycloud; do
+    if ! printf '%s\n' "$ENTITLEMENTS" | grep -qF "$GROUP"; then
+      echo "error: no App Group $GROUP entitlement in $BUNDLE"
+      printf '%s\n' "$ENTITLEMENTS"
+      exit 1
+    fi
+  done
 done
-codesign --verify --deep --strict "$APP" && echo "ad-hoc signed with the App Group: $APP"
+codesign --verify --deep --strict "$APP" && echo "ad-hoc signed with the App Groups: $APP"
 (cd build && zip -qry "$ROOT/out/$NAME" Payload)
 echo "packed out/$NAME"

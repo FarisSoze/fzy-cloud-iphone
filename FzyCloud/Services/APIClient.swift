@@ -92,6 +92,18 @@ struct APIClient: Sendable {
         _ = try await send("POST", "/v1/unpair")
     }
 
+    /// A read-only key for the Home-screen widget (`fzw_…`): it opens only `GET /v1/status`. Asking again replaces the
+    /// previous one on the PC.
+    func widgetToken() async throws -> String {
+        let response = try await send("POST", "/v1/widget-token")
+        let object = try? JSONSerialization.jsonObject(with: response.data) as? [String: Any]
+        guard let key = (object?["token"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !key.isEmpty else {
+            throw APIError.badResponse
+        }
+        return key
+    }
+
     // MARK: Remote control
 
     func apps() async throws -> AppsResponse {

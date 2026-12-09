@@ -211,6 +211,9 @@ final class AppModel {
 
     @ObservationIgnored private var lastSnapshot: CloudSnapshot?
     @ObservationIgnored private var lastSnapshotWrite: Date?
+    /// The request for the widget's own key, while it runs.
+    @ObservationIgnored private var widgetKeyTask: Task<Void, Never>?
+    @ObservationIgnored private var widgetKeyTriedAt: Date?
 
     // MARK: Demo
 
@@ -256,7 +259,7 @@ final class AppModel {
             backgroundAlerts = Prefs.backgroundAlerts
             appLinks = Prefs.appLinks
             notifyInfo = Prefs.notify
-            if !isPaired { publishSnapshot() }
+            if !isPaired { clearWidget() }
         }
     }
 
@@ -334,43 +337,44 @@ final class AppModel {
     var ntfyUser: String? { Self.nonEmpty(notifyInfo?.user) }
     var ntfyTopic: String? { Self.nonEmpty(notifyInfo?.topic) }
 
+    /// The tone and the big sentence come from `StatusHeadline` (shared with the widget); the lines under it are the app's.
     var header: HeaderState {
         _ = today // "آخر تحديث اليوم …" becomes "أمس …" after midnight even when nothing else changed
         let updated = lastUpdated.map { "آخر تحديث \(Fmt.relative($0))" }
-        if let error = statusError {
-            // The PC being off or out of reach is a state, not a fault: grey, with what we last knew.
-            switch error {
-            case .offline:
-                return HeaderState(tone: .neutral, title: "الجوال مو متصل بالإنترنت", subtitle: updated, canRetry: true)
-            case .unreachable:
-                return HeaderState(
-                    tone: .neutral,
-                    title: "الكمبيوتر ما يرد",
-                    subtitle: Self.lines(unreachableHint, updated),
-                    canRetry: true
-                )
-            default:
-                return HeaderState(
-                    tone: .warning,
-                    title: "ما قدرت أجيب الحالة",
-                    subtitle: Self.lines(error.message, updated),
-                    canRetry: true
-                )
-            }
-        }
-        guard let status else {
+        guard let headline = StatusHeadline.make(status: status, problem: statusError.map(Self.problem(for:))) else {
             return HeaderState(tone: .neutral, title: "يجيب الحالة…", subtitle: nil, loading: true)
         }
-        if status.cloudOff {
-            return HeaderState(tone: .neutral, title: "السحابة طافية بطلبك", subtitle: "شغّلها من برنامج الكمبيوتر وقت ما تحتاجها")
+        let tone = Self.tone(headline.tone)
+        if let error = statusError {
+            let subtitle: String?
+            switch error {
+            case .offline: subtitle = updated
+            case .unreachable: subtitle = Self.lines(unreachableHint, updated)
+            default: subtitle = Self.lines(error.message, updated)
+            }
+            return HeaderState(tone: tone, title: headline.title, subtitle: subtitle, canRetry: true)
         }
-        let summary = status.summary?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let summaryText = (summary?.isEmpty ?? true) ? nil : summary
-        if status.healthy ?? (summaryText == "كل شيء شغّال") {
-            return HeaderState(tone: .good, title: summaryText ?? "كل شيء شغّال", subtitle: updated)
+        if status?.cloudOff == true {
+            return HeaderState(tone: tone, title: headline.title, subtitle: "شغّلها من برنامج الكمبيوتر وقت ما تحتاجها")
         }
-        let tone: StatusTone = status.engine == false ? .bad : .warning
-        return HeaderState(tone: tone, title: summaryText ?? "فيه شي يحتاج نظرة", subtitle: updated)
+        return HeaderState(tone: tone, title: headline.title, subtitle: updated)
+    }
+
+    private static func problem(for error: APIError) -> StatusProblem {
+        switch error {
+        case .offline: return .offline
+        case .unreachable: return .unreachable
+        default: return .other
+        }
+    }
+
+    private static func tone(_ tone: CloudSnapshot.Tone) -> StatusTone {
+        switch tone {
+        case .good: return .good
+        case .warning: return .warning
+        case .bad: return .bad
+        case .neutral: return .neutral
+        }
     }
 
     /// Why the PC may not be answering, from the last status it sent.
@@ -416,6 +420,7 @@ final class AppModel {
             let fresh = try await client.status()
             guard request == statusRequest, session == token, isPaired else { return }
             applyStatus(fresh)
+            ensureWidgetKey()
         } catch {
             guard request == statusRequest, session == token, isPaired else { return }
             if let issue = classify(error) {
@@ -671,6 +676,9 @@ final class AppModel {
             Prefs.manualBackupAt = nil
 
             resetData()
+            // The widget's key belonged to the device this pairing replaces: a new one is asked for after the first status.
+            WidgetAuth.delete()
+            widgetKeyTriedAt = nil
             token = newToken
             serverURL = link.server
             lastSeenEvents = nil
@@ -1131,47 +1139,87 @@ final class AppModel {
     // MARK: Widget
 
     /// Saves what the Home-screen widget shows, and asks it to redraw when that changed. Demo mode writes nothing.
-    private func publishSnapshot() {
+    /// - Parameter force: write and redraw even when nothing changed (the background refresh, so the age moves on).
+    private func publishSnapshot(force: Bool = false) {
         guard !isDemo else { return }
+        guard isPaired else {
+            clearWidget()
+            return
+        }
         let snapshot: CloudSnapshot
-        if isPaired {
-            // Nothing to say before the first answer (or failure).
-            guard status != nil || statusError != nil else { return }
-            let header = self.header
-            let tone: CloudSnapshot.Tone
-            switch header.tone {
-            case .good: tone = .good
-            case .warning: tone = .warning
-            case .bad: tone = .bad
-            case .neutral: tone = .neutral
-            }
-            let backup = status?.backup
-            snapshot = CloudSnapshot(
-                paired: true,
-                tone: tone,
-                title: header.title,
-                live: isLive,
-                lastBackup: backup?.lastFiles?.at,
-                backupFailed: backup?.health(running: false) == .failed,
-                mode: status?.mode,
-                photosPaused: status?.photosPaused ?? false,
-                updatedAt: lastUpdated
-            )
+        if status == nil, statusError != nil, var saved = CloudSnapshot.read(), saved.paired {
+            // No answer yet since launch: keep what the widget last showed, marked not live (as the widget itself does).
+            saved.live = false
+            snapshot = saved
         } else {
-            snapshot = CloudSnapshot(
-                paired: false, tone: .neutral, title: "", live: false, lastBackup: nil,
-                backupFailed: false, mode: nil, photosPaused: false, updatedAt: nil
-            )
+            // Nothing to say before the first answer (or failure).
+            guard var made = CloudSnapshot.make(
+                status: status,
+                problem: statusError.map(Self.problem(for:)),
+                updatedAt: lastUpdated
+            ) else { return }
+            made.backupErrorText = Prefs.lastErrorText
+            made.backupErrorSeen = Prefs.lastErrorSeen
+            snapshot = made
         }
         let changed = !snapshot.sameContent(as: lastSnapshot)
         let old = lastSnapshotWrite.map { Date().timeIntervalSince($0) > 600 } ?? true
-        guard changed || old else { return }
+        guard changed || old || force else { return }
         guard CloudSnapshot.write(snapshot) else { return }
         lastSnapshot = snapshot
         lastSnapshotWrite = Date()
-        if changed {
+        if changed || force {
             WidgetCenter.shared.reloadTimelines(ofKind: CloudSnapshot.widgetKind)
         }
+    }
+
+    /// Not paired: removes both of the widget's files (it then asks to open the app) and redraws it if anything was there.
+    private func clearWidget() {
+        widgetKeyTask?.cancel()
+        widgetKeyTask = nil
+        widgetKeyTriedAt = nil
+        lastSnapshot = nil
+        lastSnapshotWrite = nil
+        let hadSnapshot = CloudSnapshot.delete()
+        let hadKey = WidgetAuth.delete()
+        if hadSnapshot || hadKey {
+            WidgetCenter.shared.reloadTimelines(ofKind: CloudSnapshot.widgetKind)
+        }
+    }
+
+    /// Gives the widget its own read-only key so it can fetch the status while the app is closed. Asked for once when
+    /// there is none (or it belongs to another PC, or the PC refused it to the widget); a failed request waits 10 minutes.
+    private func ensureWidgetKey() {
+        guard !isDemo, isPaired, widgetKeyTask == nil, let serverURL, let token else { return }
+        let server = serverURL.absoluteString
+        if let auth = WidgetAuth.read(), auth.server == server, auth.rejected != true { return }
+        if let tried = widgetKeyTriedAt, Date().timeIntervalSince(tried) < 600 { return }
+        guard CloudSnapshot.containerURL != nil else { return } // no App Group: nowhere to keep it
+        widgetKeyTriedAt = Date()
+        let client = APIClient(baseURL: serverURL, token: token)
+        widgetKeyTask = Task { [weak self] in
+            let key = try? await client.widgetToken()
+            // Cancelled = unpaired meanwhile: `clearWidget` already let go of this task.
+            guard let self, !Task.isCancelled else { return }
+            self.widgetKeyTask = nil
+            guard let key, !self.isDemo, self.isPaired,
+                  self.token == token, self.serverURL?.absoluteString == server else { return }
+            // Only the read-only key goes into the shared container, never the phone's own token.
+            guard key != token, !key.hasPrefix("fzy_") else { return }
+            if WidgetAuth.write(WidgetAuth(server: server, token: key)) {
+                WidgetCenter.shared.reloadTimelines(ofKind: CloudSnapshot.widgetKind)
+            }
+        }
+    }
+
+    /// The background refresh (iOS runs it when it likes): a fresh status for the widget, saved and redrawn even when
+    /// nothing changed so its "آخر تحديث" moves on, and the widget's key if it still needs one.
+    func refreshInBackground() async {
+        guard !isDemo, isPaired else { return }
+        await refresh(events: false)
+        guard isPaired else { return }
+        if status != nil { publishSnapshot(force: true) }
+        if let pending = widgetKeyTask { await pending.value }
     }
 
     // MARK: Background alerts
@@ -1182,8 +1230,8 @@ final class AppModel {
             backgroundAlerts = false
             backgroundRefreshBlocked = false
             if !isDemo {
+                // The background refresh keeps running for the widget; it just stops alerting.
                 Prefs.backgroundAlerts = false
-                BackgroundRefresh.cancel()
             }
             return
         }
@@ -1206,7 +1254,8 @@ final class AppModel {
     func scenePhaseChanged(_ phase: ScenePhase) {
         switch phase {
         case .background:
-            if backgroundAlerts && !isDemo && isPaired { BackgroundRefresh.schedule() }
+            // Also keeps the widget fresh, so it is scheduled whenever the phone is paired.
+            if !isDemo && isPaired { BackgroundRefresh.schedule() }
             stopAppsPolling()
         case .active:
             rollDay()
@@ -1416,10 +1465,8 @@ final class AppModel {
         Prefs.manualBackupAt = nil
         Prefs.appLinks = [:]
         Prefs.notify = nil
-        if backgroundAlerts {
-            Prefs.backgroundAlerts = false
-            BackgroundRefresh.cancel()
-        }
+        Prefs.backgroundAlerts = false
+        BackgroundRefresh.cancel()
         token = nil
         serverURL = nil
         backgroundAlerts = false
@@ -1434,7 +1481,7 @@ final class AppModel {
         selectedTab = .home
         welcomeNotice = notice
         isPaired = false
-        publishSnapshot()
+        clearWidget()
 
         if let waiting {
             welcomeNotice = nil
