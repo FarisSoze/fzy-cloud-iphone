@@ -118,7 +118,7 @@ struct SectionHeading: View {
                     Text(note)
                         .fixedSize(horizontal: false, vertical: true)
                 } icon: {
-                    FzyGlyph("Icon/StatusStale", size: 13, relativeTo: .footnote)
+                    FzyGlyph("Status/Stale", size: 18, relativeTo: .footnote, renderingMode: .original)
                         .accessibilityHidden(true)
                 }
                 .font(.footnote)
@@ -142,8 +142,7 @@ struct Notice: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
-            FzyGlyph(tone.noticeSymbol, size: 15, relativeTo: .subheadline)
-                .foregroundStyle(tone.ink)
+            FzyGlyph(tone.medallion, size: 19, relativeTo: .subheadline, renderingMode: .original)
                 .accessibilityHidden(true)
             Text(text)
                 .font(.subheadline)
@@ -193,7 +192,7 @@ struct Fact: View {
     }
 }
 
-/// The owner's square tile PNGs, with a hairline edge so their shape shows on a panel of the same colour.
+/// Square service tiles with a hairline edge for similarly colored panels.
 struct TileIcon: View {
     private let name: String
     private let size: CGFloat
@@ -210,7 +209,7 @@ struct TileIcon: View {
             .accessibilityIgnoresInvertColors()
             .frame(width: size, height: size)
             .overlay {
-                // Matches the corners drawn into the PNGs (about 23.6 % of the side).
+                // Matches the vector tile’s corner radius.
                 RoundedRectangle(cornerRadius: size * 0.236, style: .circular)
                     .strokeBorder(Palette.hairline, lineWidth: 0.5)
             }

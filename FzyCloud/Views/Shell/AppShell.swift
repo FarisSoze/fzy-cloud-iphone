@@ -91,7 +91,7 @@ private struct Dock: View {
             Button {
                 model.showSettings = true
             } label: {
-                FzyGlyph("Icon/Settings", size: 20, relativeTo: .title3)
+                FzyGlyph("Icon/Settings", size: 22, relativeTo: .title2)
                     .foregroundStyle(Color.primary)
                     .frame(width: 60, height: 60)
                     .background { glass(Circle()) }
@@ -103,7 +103,7 @@ private struct Dock: View {
                 Label {
                     Text("الإعدادات")
                 } icon: {
-                    FzyGlyph("Icon/Settings", size: 20, relativeTo: .title3)
+                    FzyGlyph("Icon/Settings", size: 22, relativeTo: .title2)
                 }
             }
         }
@@ -124,13 +124,13 @@ private struct Dock: View {
             model.selectedTab = item.tab
         } label: {
             VStack(spacing: 3) {
-                FzyGlyph(selected ? item.selectedSymbol : item.symbol)
+                FzyGlyph(selected ? item.selectedSymbol : item.symbol, size: 23, relativeTo: .title2)
                     .foregroundStyle(selected ? Color.accentColor : Palette.inkMuted)
-                    .frame(height: 24)
+                    .frame(minHeight: 24)
                     .overlay(alignment: .topTrailing) {
                         if unseen > 0 {
                             UnseenBadge(count: unseen)
-                                .offset(x: 12, y: -7)
+                                .offset(x: 9, y: -6)
                         }
                     }
                 Text(item.title)
@@ -158,7 +158,7 @@ private struct Dock: View {
             Label {
                 Text(item.title)
             } icon: {
-                FzyGlyph(item.selectedSymbol)
+                FzyGlyph(item.selectedSymbol, size: 23, relativeTo: .title2)
             }
         }
     }

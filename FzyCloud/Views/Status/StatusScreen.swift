@@ -61,13 +61,13 @@ struct StatusScreen: View {
     private func heroGlyph(for header: HeaderState) -> String {
         if let error = model.statusError {
             switch error {
-            case .offline: return "Icon/Offline"
-            case .unreachable: return "Icon/StatusUnreachable"
-            default: return header.tone.glyph
+            case .offline: return "Status/Offline"
+            case .unreachable: return "Status/Unreachable"
+            default: return header.tone.medallion
             }
         }
-        if model.status?.cloudOff == true { return "Icon/StatusPaused" }
-        return header.tone.glyph
+        if model.status?.cloudOff == true { return "Status/Paused" }
+        return header.tone.medallion
     }
 }
 
@@ -168,26 +168,28 @@ struct StatusOrb: View {
             Circle()
                 .fill(tone.fill.opacity(colorScheme == .dark ? 0.18 : 0.12))
                 .frame(width: size * 1.45, height: size * 1.45)
-            Circle()
-                .fill(
-                    LinearGradient(
-                        colors: [tone.fill.opacity(0.74), tone.fill],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                )
-                .overlay {
-                    Circle().strokeBorder(Color.white.opacity(0.3), lineWidth: 1)
-                }
-                .frame(width: size, height: size)
-                .shadow(color: tone.fill.opacity(0.42), radius: 18, x: 0, y: 10)
             if loading {
+                Circle()
+                    .fill(
+                        LinearGradient(
+                            colors: [tone.fill.opacity(0.74), tone.fill],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                    .overlay {
+                        Circle().strokeBorder(Color.white.opacity(0.3), lineWidth: 1)
+                    }
+                    .frame(width: size, height: size)
+                    .shadow(color: tone.fill.opacity(0.42), radius: 18, x: 0, y: 10)
                 ProgressView()
                     .controlSize(.large)
                     .tint(Color.white)
             } else {
-                FzyGlyph.sized(glyph, at: size * 0.4)
-                    .foregroundStyle(Color.white)
+                Image(decorative: glyph)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: size, height: size)
                     .id(glyph)
                     .transition(reduceMotion ? .opacity : .scale(scale: 0.88).combined(with: .opacity))
             }

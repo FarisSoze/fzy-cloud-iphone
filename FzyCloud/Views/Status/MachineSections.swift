@@ -318,7 +318,7 @@ private struct MachineRow: View {
         let large = typeSize.isAccessibilitySize
 
         HStack(alignment: large ? .top : .center, spacing: 14) {
-            FzyGlyph(symbol, size: 15, relativeTo: .subheadline)
+            FzyGlyph(symbol, size: 17, relativeTo: .subheadline)
                 .foregroundStyle(Color.white)
                 .frame(width: min(square, 48), height: min(square, 48))
                 .background(tint.gradient, in: RoundedRectangle(cornerRadius: 8, style: .continuous))

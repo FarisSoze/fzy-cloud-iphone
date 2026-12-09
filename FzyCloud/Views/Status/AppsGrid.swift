@@ -80,7 +80,7 @@ private struct AppCard: View {
                     TileIcon(name: app.imageName, size: 48)
                         .opacity(tile.state == .cloudOff ? 0.45 : 1)
                     Spacer(minLength: 8)
-                    FzyGlyph("Icon/OpenApp", size: 13, relativeTo: .footnote)
+                    FzyGlyph("Icon/OpenApp", size: 15, relativeTo: .footnote)
                         .foregroundStyle(Palette.inkMuted)
                         .accessibilityHidden(true)
                 }

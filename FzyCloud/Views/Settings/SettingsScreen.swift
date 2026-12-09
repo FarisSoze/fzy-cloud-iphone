@@ -246,7 +246,7 @@ struct SettingsScreen: View {
                 .resizable()
                 .scaledToFit()
                 .accessibilityIgnoresInvertColors()
-                .frame(width: 44, height: 44)
+                .frame(width: 48, height: 48)
                 .accessibilityHidden(true)
             Text("Fzy\u{00A0}Cloud للآيفون: تابع سحابة البيت من أي مكان.")
                 .font(.footnote)

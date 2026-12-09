@@ -57,23 +57,13 @@ enum StatusTone: Equatable, Sendable {
         }
     }
 
-    /// The tone's shape, so it reads without colour too.
-    var glyph: String {
+    /// The full-color status medallion, with a shape that also reads without color.
+    var medallion: String {
         switch self {
-        case .good: return "Icon/StatusGood"
-        case .warning: return "Icon/StatusWarning"
-        case .bad: return "Icon/StatusProblem"
-        case .neutral: return "Icon/Dash"
-        }
-    }
-
-    /// For notices: the tone's status shape, or information for a neutral notice.
-    var noticeSymbol: String {
-        switch self {
-        case .good: return "Icon/StatusGood"
-        case .warning: return "Icon/StatusWarning"
-        case .bad: return "Icon/StatusProblem"
-        case .neutral: return "Icon/StatusInfo"
+        case .good: return "Status/Good"
+        case .warning: return "Status/Warning"
+        case .bad: return "Status/Problem"
+        case .neutral: return "Status/Info"
         }
     }
 }
