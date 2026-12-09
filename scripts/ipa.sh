@@ -24,7 +24,7 @@ fi
 codesign --force --sign - --timestamp=none --generate-entitlement-der --entitlements Config/FzyWidget.entitlements "$WIDGET"
 codesign --force --sign - --timestamp=none --generate-entitlement-der --entitlements Config/FzyCloud.entitlements "$APP"
 for BUNDLE in "$WIDGET" "$APP"; do
-  if ! codesign -d --entitlements - "$BUNDLE" 2>&1 | grep -q "group.io.github.farissoze.fzycloud.emil"; then
+  if ! codesign -d --entitlements - "$BUNDLE" 2>&1 | grep -q "group.io.github.farissoze.fzycloud"; then
     echo "error: no App Group entitlement in $BUNDLE"
     codesign -d --entitlements - "$BUNDLE" 2>&1 || true
     exit 1

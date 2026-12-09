@@ -5,7 +5,7 @@ import Foundation
 /// The app writes it after every status refresh into the App Group's container; the widget only reads it. It holds
 /// display facts only: never the device token, the PC's address or anything else from the pairing.
 struct CloudSnapshot: Codable, Equatable {
-    static let appGroup = "group.io.github.farissoze.fzycloud.emil"
+    static let appGroup = "group.io.github.farissoze.fzycloud"
     static let widgetKind = "FzyCloudStatus"
     private static let fileName = "widget-status.json"
 

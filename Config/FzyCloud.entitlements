@@ -4,7 +4,7 @@
 <dict>
 	<key>com.apple.security.application-groups</key>
 	<array>
-		<string>group.io.github.farissoze.fzycloud.emil</string>
+		<string>group.io.github.farissoze.fzycloud</string>
 	</array>
 </dict>
 </plist>
