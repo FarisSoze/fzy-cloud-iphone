@@ -115,7 +115,7 @@ private struct NightWindow: View {
         TimelineView(.periodic(from: .now, by: 60)) { timeline in
             NightDial(now: timeline.date)
                 .overlay {
-                    Image("BrandMark")
+                    Image("Icon/BrandMark")
                         .resizable()
                         .scaledToFit()
                         .accessibilityIgnoresInvertColors()

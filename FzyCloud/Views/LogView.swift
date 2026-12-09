@@ -89,7 +89,7 @@ struct LogView: View {
             .padding(.top, 24)
         } else if model.eventsLoaded {
             EmptyStateView(
-                symbol: "tray",
+                symbol: "Icon/Empty",
                 title: "ما فيه أحداث",
                 message: "أول ما يصير شي على الكمبيوتر بيطلع هنا."
             ) {
@@ -149,8 +149,7 @@ struct LogRow: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Image(systemName: event.kind.symbol)
-                .font(.body.weight(event.kind.isAlert ? .semibold : .regular))
+            FzyGlyph(event.kind.symbol)
                 .foregroundStyle(event.kind.color)
                 .frame(width: markWidth)
                 .accessibilityHidden(true)

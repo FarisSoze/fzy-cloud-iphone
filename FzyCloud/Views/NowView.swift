@@ -21,7 +21,7 @@ struct NowView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     NowTopBar()
 
-                    StatusHeadline(state: model.header) {
+                    StatusHeadline(state: model.header, glyph: headlineGlyph) {
                         await model.refresh()
                     }
                     .padding(.top, 20)
@@ -92,6 +92,18 @@ struct NowView: View {
             path = [.backup]
         }
     }
+
+    private var headlineGlyph: String {
+        if let error = model.statusError {
+            switch error {
+            case .offline: return "Icon/Offline"
+            case .unreachable: return "Icon/StatusUnreachable"
+            default: return model.header.tone.symbol
+            }
+        }
+        if model.status?.cloudOff == true { return "Icon/StatusPaused" }
+        return model.header.tone.symbol
+    }
 }
 
 // MARK: - Top bar
@@ -105,7 +117,7 @@ private struct NowTopBar: View {
     var body: some View {
         HStack(spacing: 8) {
             HStack(spacing: 8) {
-                Image("BrandMark")
+                Image("Icon/BrandMark")
                     .resizable()
                     .scaledToFit()
                     .accessibilityIgnoresInvertColors()
@@ -126,8 +138,7 @@ private struct NowTopBar: View {
             Button {
                 model.showSettings = true
             } label: {
-                Image(systemName: "gearshape")
-                    .font(.body.weight(.medium))
+                FzyGlyph("Icon/Settings")
                     .foregroundStyle(Theme.ink)
                     .frame(width: 44, height: 44)
                     .background(Theme.surface, in: .circle)
@@ -151,8 +162,14 @@ private struct DemoBadge: View {
 
     var body: some View {
         Menu {
-            Button("ارجع لشاشة الربط", systemImage: "arrow.uturn.backward") {
+            Button {
                 model.leaveDemo()
+            } label: {
+                Label {
+                    Text("ارجع لشاشة الربط")
+                } icon: {
+                    Image("Icon/Back").flipsForRightToLeftLayoutDirection(true)
+                }
             }
         } label: {
             Text("عرض تجريبي")
@@ -177,11 +194,13 @@ private struct DemoBadge: View {
 /// The answer to "is everything fine?": the state's mark and one sentence, then when it was checked.
 struct StatusHeadline: View {
     let state: HeaderState
+    let glyph: String
     let onRetry: (() async -> Void)?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    init(state: HeaderState, onRetry: (() async -> Void)? = nil) {
+    init(state: HeaderState, glyph: String, onRetry: (() async -> Void)? = nil) {
         self.state = state
+        self.glyph = glyph
         self.onRetry = onRetry
     }
 
@@ -193,10 +212,10 @@ struct StatusHeadline: View {
                         if state.loading {
                             ProgressView()
                         } else {
-                            Image(systemName: state.tone.symbol)
-                                .font(.title2)
+                            FzyGlyph(glyph, size: 22, relativeTo: .title2)
                                 .foregroundStyle(state.tone.color)
-                                .contentTransition(.symbolEffect(.replace))
+                                .id(glyph)
+                                .transition(.opacity)
                         }
                     }
                     .accessibilityHidden(true)
@@ -227,6 +246,7 @@ struct StatusHeadline: View {
             }
         }
         .animation(Motion.adaptive(reduceMotion), value: state)
+        .animation(Motion.adaptive(reduceMotion), value: glyph)
     }
 }
 
@@ -266,8 +286,7 @@ private struct BackupGlance: View {
                     }
                 }
                 Spacer(minLength: 8)
-                Image(systemName: "chevron.forward")
-                    .font(.footnote.weight(.semibold))
+                FzyGlyph("Icon/Forward", size: 13, relativeTo: .footnote)
                     .foregroundStyle(Theme.inkSecondary)
             }
 
@@ -296,13 +315,12 @@ private struct BackupGlance: View {
         if model.isBackupRunning || (backup == nil && model.status == nil && model.statusError == nil) {
             ProgressView()
         } else if backup != nil {
-            Image(systemName: health.symbol)
-                .font(.title3)
+            FzyGlyph(health.symbol, size: 20, relativeTo: .title3)
                 .foregroundStyle(health.color)
-                .contentTransition(.symbolEffect(.replace))
+                .id(health.symbol)
+                .transition(.opacity)
         } else {
-            Image(systemName: "minus.circle.fill")
-                .font(.title3)
+            FzyGlyph("Icon/Unknown", size: 20, relativeTo: .title3)
                 .foregroundStyle(Theme.neutral)
         }
     }
@@ -322,8 +340,7 @@ private struct BackupGlance: View {
 
         layout {
             LegendItem(title: "آخر نسخة", value: lastText(backup)) {
-                Image(systemName: "moon.fill")
-                    .font(.caption)
+                FzyGlyph("Icon/NightPending", size: 12, relativeTo: .caption)
                     .foregroundStyle(Night.moon)
             }
             LegendItem(title: "الجاية", value: nextText(backup?.next)) {
@@ -480,16 +497,22 @@ private struct AppPlate: View {
         .contentShape(.contextMenuPreview, .rect(cornerRadius: 16, style: .continuous))
         .contextMenu {
             if let url = tile.url {
-                Button("افتح في Safari", systemImage: "safari") {
+                Button {
                     AppLauncher.open(url)
+                } label: {
+                    Label("افتح في Safari", image: "Icon/Browser")
                 }
-                Button("انسخ الرابط", systemImage: "doc.on.doc") {
+                Button {
                     AppLauncher.copyLink(url)
+                } label: {
+                    Label("انسخ الرابط", image: "Icon/Copy")
                 }
             }
             if !tile.installed {
-                Button("نزّل التطبيق", systemImage: "arrow.down.app") {
+                Button {
                     AppLauncher.openStore(app)
+                } label: {
+                    Label("نزّل التطبيق", image: "Icon/DownloadApp")
                 }
             }
         }

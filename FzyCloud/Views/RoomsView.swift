@@ -58,9 +58,9 @@ private struct RoomDock: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            item(.home, title: "الرئيسية", symbol: "house", badge: 0)
-            item(.events, title: "الأحداث", symbol: "bell", badge: model.unseenAlerts)
-            item(.report, title: "التقرير", symbol: "doc.text", badge: 0)
+            item(.home, title: "الرئيسية", symbol: "Icon/Home", selectedSymbol: "Icon/HomeSelected", badge: 0)
+            item(.events, title: "الأحداث", symbol: "Icon/Events", selectedSymbol: "Icon/EventsSelected", badge: model.unseenAlerts)
+            item(.report, title: "التقرير", symbol: "Icon/Report", selectedSymbol: "Icon/ReportSelected", badge: 0)
         }
         .padding(6)
         .background(Theme.surface, in: .rect(cornerRadius: 24, style: .continuous))
@@ -75,7 +75,7 @@ private struct RoomDock: View {
         .padding(.bottom, 4)
     }
 
-    private func item(_ tab: AppTab, title: String, symbol: String, badge: Int) -> some View {
+    private func item(_ tab: AppTab, title: String, symbol: String, selectedSymbol: String, badge: Int) -> some View {
         let selected = model.selectedTab == tab
         let compact = typeSize.isAccessibilitySize
 
@@ -86,9 +86,7 @@ private struct RoomDock: View {
             }
         } label: {
             VStack(spacing: 2) {
-                Image(systemName: symbol)
-                    .symbolVariant(selected ? SymbolVariants.fill : SymbolVariants.none)
-                    .font(compact ? Font.title2 : Font.body.weight(.medium))
+                FzyGlyph(selected ? selectedSymbol : symbol, size: compact ? 22 : 17, relativeTo: compact ? .title2 : .body)
                     .frame(height: compact ? nil : 24)
                     .overlay(alignment: .topTrailing) {
                         if badge > 0 {
@@ -125,7 +123,11 @@ private struct RoomDock: View {
         .accessibilityValue(badge > 0 ? Fmt.counted(badge, one: "تنبيه جديد", two: "تنبيهين جداد", few: "تنبيهات جديدة", many: "تنبيه جديد") : "")
         .accessibilityAddTraits(selected ? AccessibilityTraits.isSelected : AccessibilityTraits())
         .accessibilityShowsLargeContentViewer {
-            Label(title, systemImage: symbol)
+            Label {
+                Text(title)
+            } icon: {
+                FzyGlyph(symbol)
+            }
         }
     }
 }

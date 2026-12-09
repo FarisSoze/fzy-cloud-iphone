@@ -52,7 +52,7 @@ struct WeekView: View {
                         }
                     } else if model.reportLoaded {
                         EmptyStateView(
-                            symbol: "doc.text",
+                            symbol: "Icon/ReportDocument",
                             title: "ما فيه تقرير للحين",
                             message: "التقرير يتجهّز تلقائياً كل جمعة الساعة 10 الصبح، ويطلع هنا."
                         ) {
@@ -92,7 +92,7 @@ private struct WeekHistoryMenu: View {
             }
         } label: {
             HStack(spacing: 6) {
-                Image(systemName: "calendar")
+                FzyGlyph("Icon/DateRange", size: 15, relativeTo: .subheadline)
                     .accessibilityHidden(true)
                 Text("أسابيع سابقة")
             }
@@ -253,7 +253,7 @@ private struct WeekContent: View {
             NoticeView(text: problemSummary, tone: .warning)
         } else {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Image(systemName: "checkmark.circle.fill")
+                FzyGlyph("Icon/StatusGood")
                     .foregroundStyle(Theme.good)
                     .accessibilityHidden(true)
                 Text("ما صار شي يقلق خلال الأسبوع")
@@ -288,8 +288,7 @@ private struct WeekContent: View {
                 Text(showsDetails ? "أخفِ" : "اعرض")
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(Theme.accentText)
-                Image(systemName: "chevron.down")
-                    .font(.footnote.weight(.semibold))
+                FzyGlyph("Icon/Expand", size: 13, relativeTo: .footnote)
                     .foregroundStyle(Theme.accentText)
                     .rotationEffect(.degrees(showsDetails ? 180 : 0))
             }
@@ -383,8 +382,7 @@ private struct NightsPanel: View {
             // The first nights lit from the reading side.
             HStack(spacing: 8) {
                 ForEach(0..<7, id: \.self) { index in
-                    Image(systemName: index < done ? "moon.fill" : "moon")
-                        .font(.system(size: min(moonSize, 30)))
+                    FzyGlyph.sized(index < done ? "Icon/NightDone" : "Icon/NightPending", at: min(moonSize, 30))
                         .foregroundStyle(index < done ? Night.moon : Theme.inkSecondary)
                         .frame(maxWidth: .infinity)
                 }
@@ -400,8 +398,7 @@ private struct NightsPanel: View {
                                 .font(.subheadline)
                                 .foregroundStyle(Theme.ink)
                         } icon: {
-                            Image(systemName: "moon.zzz")
-                                .font(.subheadline)
+                            FzyGlyph("Icon/NightMissed", size: 15, relativeTo: .subheadline)
                                 .foregroundStyle(Night.warn)
                         }
                     }
@@ -437,8 +434,7 @@ private struct SummaryLine: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Image(systemName: symbol ?? "circle.fill")
-                .font(symbol == nil ? Font.system(size: 6) : Font.body)
+            FzyGlyph(symbol ?? "Icon/Dot", size: symbol == nil ? 6 : 17)
                 .foregroundStyle(isWarning ? Theme.warn : Theme.inkMuted)
                 .frame(width: markWidth)
                 .accessibilityHidden(true)
@@ -456,14 +452,14 @@ private struct SummaryLine: View {
     /// The desktop starts each line with an emoji (📸 💾 🗄️ ☁️ ⚠️ ℹ️ ⬆️ ✅) and may end one with ✅.
     private static func parse(_ line: String) -> (symbol: String?, warning: Bool, text: String) {
         let icons: [UInt32: String] = [
-            0x1F4F8: "photo.on.rectangle",
-            0x1F4BE: "externaldrive",
-            0x1F5C4: "archivebox",
-            0x2601: "cloud",
-            0x26A0: "exclamationmark.triangle.fill",
-            0x2139: "info.circle",
-            0x2B06: "arrow.up.circle",
-            0x2705: "checkmark.circle"
+            0x1F4F8: "Icon/NewMedia",
+            0x1F4BE: "Icon/BackupDrive",
+            0x1F5C4: "Icon/Archive",
+            0x2601: "Icon/Cloud",
+            0x26A0: "Icon/StatusWarning",
+            0x2139: "Icon/StatusInfo",
+            0x2B06: "Icon/Growth",
+            0x2705: "Icon/StatusGood"
         ]
         var text = line.trimmingCharacters(in: .whitespacesAndNewlines)
         var symbol: String?

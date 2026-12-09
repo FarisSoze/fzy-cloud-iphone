@@ -69,9 +69,9 @@ struct BackupView: View {
                     SectionLabel(health == .running || health == .failed || health == .late ? "آخر نسخة مكتملة" : "آخر نسخة")
                         .padding(.top, 32)
                     VStack(alignment: .leading, spacing: 16) {
-                        SnapshotRow(symbol: "folder", title: "ملفات السحابة", snapshot: backup.lastFiles)
+                        SnapshotRow(symbol: "Icon/CloudFiles", title: "ملفات السحابة", snapshot: backup.lastFiles)
                         Hairline()
-                        SnapshotRow(symbol: "cylinder.split.1x2", title: "قواعد البيانات", snapshot: backup.lastDocker)
+                        SnapshotRow(symbol: "Icon/Databases", title: "قواعد البيانات", snapshot: backup.lastDocker)
                     }
                     .surface()
                     .padding(.top, 12)
@@ -163,7 +163,7 @@ struct BackupView: View {
                 if model.backupStarting {
                     ProgressView()
                 } else {
-                    Image(systemName: "arrow.clockwise.icloud")
+                    FzyGlyph("Icon/BackupNow")
                         .accessibilityHidden(true)
                 }
                 Text("انسخ الآن")
@@ -207,8 +207,7 @@ private struct MoonPanel: View {
                 Circle()
                     .fill(Night.moon.opacity(0.06))
                     .frame(width: moonSize * 1.7, height: moonSize * 1.7)
-                Image(systemName: "moon.fill")
-                    .font(.system(size: moonSize))
+                FzyGlyph.sized("Icon/NightPending", at: moonSize)
                     .foregroundStyle(Night.moon)
             }
             .accessibilityHidden(true)
@@ -219,11 +218,12 @@ private struct MoonPanel: View {
                         if running || (backup == nil && loading) {
                             ProgressView()
                         } else if backup != nil {
-                            Image(systemName: health.symbol)
+                            FzyGlyph(health.symbol, size: 20, relativeTo: .title3)
                                 .foregroundStyle(health.color)
-                                .contentTransition(.symbolEffect(.replace))
+                                .id(health.symbol)
+                                .transition(.opacity)
                         } else {
-                            Image(systemName: "minus.circle.fill")
+                            FzyGlyph("Icon/Unknown", size: 20, relativeTo: .title3)
                                 .foregroundStyle(Theme.neutral)
                         }
                     }
@@ -277,8 +277,7 @@ private struct SnapshotRow: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             if !typeSize.isAccessibilitySize {
-                Image(systemName: symbol)
-                    .font(.subheadline)
+                FzyGlyph(symbol, size: 15, relativeTo: .subheadline)
                     .foregroundStyle(Theme.inkMuted)
                     .frame(width: iconWidth)
                     .accessibilityHidden(true)

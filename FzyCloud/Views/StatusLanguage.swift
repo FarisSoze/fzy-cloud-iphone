@@ -15,11 +15,11 @@ extension BackupHealth {
 
     var symbol: String {
         switch self {
-        case .ok: return "checkmark.circle.fill"
-        case .late: return "exclamationmark.triangle.fill"
-        case .failed: return "xmark.octagon.fill"
-        case .running: return "arrow.triangle.2.circlepath"
-        case .unknown: return "minus.circle.fill"
+        case .ok: return "Icon/BackupFinished"
+        case .late: return "Icon/StatusWarning"
+        case .failed: return "Icon/StatusProblem"
+        case .running: return "Icon/BackupRunning"
+        case .unknown: return "Icon/Unknown"
         }
     }
 
@@ -68,13 +68,13 @@ extension TileState {
 }
 
 extension EventKind {
-    /// Outline for the everyday kinds, filled for the ones that need him, so problems stand out in a long list.
+    /// Each event kind has a distinct silhouette in addition to its color.
     var symbol: String {
         switch self {
-        case .ok: return "checkmark.circle"
-        case .info: return "info.circle"
-        case .warn: return "exclamationmark.triangle.fill"
-        case .bad: return "xmark.octagon.fill"
+        case .ok: return "Icon/StatusGood"
+        case .info: return "Icon/StatusInfo"
+        case .warn: return "Icon/StatusWarning"
+        case .bad: return "Icon/StatusProblem"
         }
     }
 

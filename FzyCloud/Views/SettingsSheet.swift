@@ -106,15 +106,14 @@ struct SettingsSheet: View {
                     AppLauncher.openNtfy()
                 } label: {
                     HStack(spacing: 10) {
-                        Image(systemName: model.ntfyInstalled ? "bell.badge" : "arrow.down.app")
+                        FzyGlyph(model.ntfyInstalled ? "Icon/AlertsActive" : "Icon/DownloadApp")
                             .foregroundStyle(Theme.accentText)
                             .accessibilityHidden(true)
                         Text(model.ntfyInstalled ? "افتح تطبيق ntfy" : "نزّل ntfy من App Store")
                             .foregroundStyle(Theme.accentText)
                             .fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 8)
-                        Image(systemName: "arrow.up.forward")
-                            .font(.footnote.weight(.semibold))
+                        FzyGlyph("Icon/OpenApp", size: 13, relativeTo: .footnote)
                             .foregroundStyle(Theme.inkMuted)
                             .accessibilityHidden(true)
                     }
@@ -302,8 +301,7 @@ private struct SettingsNote: View {
                     .foregroundStyle(Theme.inkSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             } icon: {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .font(.footnote)
+                FzyGlyph("Icon/StatusWarning", size: 13, relativeTo: .footnote)
                     .foregroundStyle(Theme.warn)
             }
             Button {
@@ -405,16 +403,20 @@ private struct CopyRow: View {
                 if current == copyCount { copied = false }
             }
         } label: {
-            Label(copied ? "تم" : "انسخ", systemImage: copied ? "checkmark" : "doc.on.doc")
-                .labelStyle(.titleAndIcon)
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(Theme.ink)
-                .contentTransition(.symbolEffect(.replace))
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .background(Theme.raised, in: .rect(cornerRadius: 10, style: .continuous))
-                .frame(minHeight: 44)
-                .contentShape(.rect)
+            Label {
+                Text(copied ? "تم" : "انسخ")
+            } icon: {
+                FzyGlyph(copied ? "Icon/Check" : "Icon/Copy", size: 15, relativeTo: .subheadline)
+            }
+            .labelStyle(.titleAndIcon)
+            .font(.subheadline.weight(.medium))
+            .foregroundStyle(Theme.ink)
+            .contentTransition(.opacity)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(Theme.raised, in: .rect(cornerRadius: 10, style: .continuous))
+            .frame(minHeight: 44)
+            .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(copied ? "تم النسخ" : "انسخ \(title)")

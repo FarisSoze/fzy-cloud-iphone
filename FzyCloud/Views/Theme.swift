@@ -125,10 +125,10 @@ enum StatusTone: Equatable, Sendable {
     /// The state's shape, so it reads without colour too.
     var symbol: String {
         switch self {
-        case .good: return "checkmark.circle.fill"
-        case .warning: return "exclamationmark.triangle.fill"
-        case .bad: return "xmark.octagon.fill"
-        case .neutral: return "minus.circle.fill"
+        case .good: return "Icon/StatusGood"
+        case .warning: return "Icon/StatusWarning"
+        case .bad: return "Icon/StatusProblem"
+        case .neutral: return "Icon/Unknown"
         }
     }
 }

@@ -151,8 +151,7 @@ struct NoticeView: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Image(systemName: tone.symbol)
-                .font(.subheadline)
+            FzyGlyph(tone.symbol, size: 15, relativeTo: .subheadline)
                 .foregroundStyle(tone.color)
                 .accessibilityHidden(true)
             Text(text)
@@ -184,8 +183,7 @@ struct StaleNote: View {
                 .foregroundStyle(Theme.inkSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         } icon: {
-            Image(systemName: "clock.arrow.circlepath")
-                .font(.footnote)
+            FzyGlyph("Icon/StatusStale", size: 13, relativeTo: .footnote)
                 .foregroundStyle(Theme.inkMuted)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -364,7 +362,7 @@ struct AsyncActionButton: View {
 
 // MARK: - Images and meters
 
-/// The owner's app tile PNGs, with a hairline edge so their shape shows on a surface of the same colour.
+/// The app tile vectors, with a hairline edge so their shape shows on a surface of the same colour.
 struct AppIconImage: View {
     let name: String
     let size: CGFloat
@@ -436,8 +434,7 @@ struct EmptyStateView<Actions: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Image(systemName: symbol)
-                .font(.title2)
+            FzyGlyph(symbol, size: 22, relativeTo: .title2)
                 .foregroundStyle(Theme.inkSecondary)
                 .frame(width: 56, height: 56)
                 .background(Theme.raised, in: .rect(cornerRadius: 16, style: .continuous))
@@ -485,9 +482,9 @@ struct LoadFailureView: View {
 
     private var symbol: String {
         switch error {
-        case .offline: return "wifi.slash"
-        case .unreachable: return "desktopcomputer"
-        default: return "exclamationmark.triangle"
+        case .offline: return "Icon/Offline"
+        case .unreachable: return "Icon/StatusUnreachable"
+        default: return "Icon/StatusWarning"
         }
     }
 

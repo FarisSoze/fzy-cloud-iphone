@@ -179,7 +179,7 @@ struct NightDial: View {
         if let lastFraction {
             let spot = Self.point(lastFraction, radius: ring, center: center)
             context.fill(Self.disc(at: spot, diameter: 24), with: .color(Night.middle))
-            var moon = context.resolve(Image(systemName: "moon.fill"))
+            var moon = context.resolve(Image("Icon/NightPending").renderingMode(.template))
             moon.shading = .color(live ? Night.moon : Color.white.opacity(0.5))
             context.draw(moon, at: spot, anchor: .center)
         }
@@ -193,7 +193,7 @@ struct NightDial: View {
         if running {
             let spot = Self.point(nowFraction, radius: ring, center: center)
             context.fill(Self.disc(at: spot, diameter: 24), with: .color(Night.middle))
-            var moon = context.resolve(Image(systemName: "moon.fill"))
+            var moon = context.resolve(Image("Icon/NightPending").renderingMode(.template))
             moon.shading = .color(live ? Night.moon : Color.white.opacity(0.5))
             context.draw(moon, at: spot, anchor: .center)
         } else {
