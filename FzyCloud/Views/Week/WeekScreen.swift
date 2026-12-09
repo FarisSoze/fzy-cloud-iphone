@@ -148,7 +148,7 @@ private struct WeekBody: View {
                             }
                             ForEach(backups.missing.indexedTexts) { item in
                                 Label {
-                                    Text("ما انتسخ: \(item.text)")
+                                    Text("لم يُنسخ: \(item.text)")
                                         .fixedSize(horizontal: false, vertical: true)
                                 } icon: {
                                     FzyGlyph("Icon/NightMissed", size: 15, relativeTo: .subheadline)
@@ -160,7 +160,7 @@ private struct WeekBody: View {
                                 PlainValueRow(title: "آخر نسخة", value: Fmt.relative(latestAt))
                             }
                             if let errors = backups.errors, errors > 0 {
-                                PlainValueRow(title: "ملفات ما انتسخت", value: String(errors))
+                                PlainValueRow(title: "ملفات لم تُنسخ", value: String(errors))
                             }
                         }
                     }
@@ -322,7 +322,7 @@ private struct WeekBody: View {
                     PlainValueRow(title: "الفيديو", value: Fmt.count(videos))
                 }
                 if let added = photos.added {
-                    PlainValueRow(title: "انضاف خلال الأسبوع", value: addedText(photos: added, videos: photos.videosAdded))
+                    PlainValueRow(title: "أُضيف هالأسبوع", value: addedText(photos: added, videos: photos.videosAdded))
                 }
             }
             if let updates = report.updates, updates > 0 {
@@ -383,7 +383,7 @@ private struct NightsStrip: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(Fmt.ltr("\(done) / 7"))
                     .font(.largeTitle.weight(.bold).monospacedDigit())
-                Text(done == 7 ? "كل الليالي انتسخت" : "ليالي انتسخت")
+                Text(done == 7 ? "كل الليالي نُسخت" : "ليالي نُسخت")
                     .font(.footnote)
                     .foregroundStyle(Palette.inkMuted)
                     .fixedSize(horizontal: false, vertical: true)

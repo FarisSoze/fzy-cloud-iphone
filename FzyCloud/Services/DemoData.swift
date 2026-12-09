@@ -108,12 +108,12 @@ enum DemoData {
         report.range = ref.range
         // The desktop's lines, in its order and words (sizes in its GB format for the demo drives).
         report.lines = [
-            "📸 انضاف 412 صورة و 38 فيديو",
+            "📸 أُضيف هالأسبوع 412 صورة و38 فيديو",
             older ? "💾 النسخ الاحتياطي: 6 من 7 أيام (ناقص \u{2066}24 Nov\u{2069})" : "💾 النسخ الاحتياطي: كل الأيام السبعة ✅",
             "🗄️ قرص النسخ E: الفاضي \u{2066}1482 GB\u{2069} · زاد \u{2066}48 GB\u{2069} · يكفي تقريبًا 7 شهر",
             "☁️ قرص السحابة F: الفاضي \u{2066}682 GB\u{2069} · زاد \u{2066}9.1 GB\u{2069} · يكفي تقريبًا 16 شهر",
-            "⚠️ صار 2 تنبيه هالأسبوع، آخرها: تطبيق الصور (Immich) تأخر في الرد شوي، ورجع طبيعي",
-            "⬆️ فيه تحديث جاهز لـ 1 برنامج"
+            "⚠️ صار تنبيهين هالأسبوع، آخرها: تطبيق الصور (Immich) تأخر في الرد شوي، ورجع طبيعي",
+            "⬆️ فيه تحديث جاهز لبرنامج واحد"
         ]
         report.photos = ReportPhotos(total: 105_458, videos: 33_229, added: 412, videosAdded: 38)
         report.backups = ReportBackups(
@@ -158,7 +158,7 @@ enum DemoData {
         status.backup?.lastFail = BackupFailure(
             at: at(daysAgo: 0, hour: 4, minute: 30),
             text: nil,
-            reason: "قرص النسخ E غير موصول، فما بدأت النسخة."
+            reason: "قرص النسخ E غير موصّل، فما بدأت النسخة."
         )
         status.drives.e = nil
         return status

@@ -252,8 +252,8 @@ struct BackupPanel: View {
 
     private func attachedText(_ attached: Bool?) -> String {
         switch attached {
-        case .some(true): return "موصول"
-        case .some(false): return "مو موصول"
+        case .some(true): return "موصّل"
+        case .some(false): return "مو موصّل"
         case .none: return "—"
         }
     }
@@ -325,7 +325,7 @@ private struct SnapshotWell: View {
                 .foregroundStyle(Palette.inkMuted)
                 .contentTransition(.numericText())
             if let errors = snapshot?.errors, errors > 0 {
-                Text(verbatim: "ملفات ما انتسخت: \(errors)")
+                Text(verbatim: "ملفات لم تُنسخ: \(errors)")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(Palette.inkWarn)
             }

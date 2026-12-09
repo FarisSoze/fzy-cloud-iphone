@@ -81,9 +81,9 @@ private struct DriveRing: View {
         self.stacked = stacked
     }
 
-    /// No numbers for the drive: "مو موصول" only when the backup panel also says drive E is unplugged (the PC can send
+    /// No numbers for the drive: "مو موصّل" only when the backup panel also says drive E is unplugged (the PC can send
     /// no numbers for a drive that is there), otherwise "مو متاح".
-    private var missingText: String { letter == "E" && attached == false ? "مو موصول" : "مو متاح" }
+    private var missingText: String { letter == "E" && attached == false ? "مو موصّل" : "مو متاح" }
 
     private var hasNumbers: Bool { info?.total != nil }
 
