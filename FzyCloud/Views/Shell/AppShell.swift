@@ -63,9 +63,9 @@ private struct DockItem: Identifiable {
     var id: AppTab { tab }
 
     static let all: [DockItem] = [
-        DockItem(tab: .home, title: "الرئيسية", symbol: "house", selectedSymbol: "house.fill"),
-        DockItem(tab: .events, title: "الأحداث", symbol: "bell", selectedSymbol: "bell.fill"),
-        DockItem(tab: .report, title: "التقرير", symbol: "doc.text.image", selectedSymbol: "doc.text.image.fill")
+        DockItem(tab: .home, title: "الرئيسية", symbol: "Icon/Home", selectedSymbol: "Icon/HomeSelected"),
+        DockItem(tab: .events, title: "الأحداث", symbol: "Icon/Events", selectedSymbol: "Icon/EventsSelected"),
+        DockItem(tab: .report, title: "التقرير", symbol: "Icon/Report", selectedSymbol: "Icon/ReportSelected")
     ]
 }
 
@@ -91,8 +91,7 @@ private struct Dock: View {
             Button {
                 model.showSettings = true
             } label: {
-                Image(systemName: "gearshape.fill")
-                    .font(.title3.weight(.semibold))
+                FzyGlyph("Icon/Settings", size: 20, relativeTo: .title3)
                     .foregroundStyle(Color.primary)
                     .frame(width: 60, height: 60)
                     .background { glass(Circle()) }
@@ -101,7 +100,11 @@ private struct Dock: View {
             .buttonStyle(PressScale(scale: 0.92))
             .accessibilityLabel("الإعدادات")
             .accessibilityShowsLargeContentViewer {
-                Label("الإعدادات", systemImage: "gearshape.fill")
+                Label {
+                    Text("الإعدادات")
+                } icon: {
+                    FzyGlyph("Icon/Settings", size: 20, relativeTo: .title3)
+                }
             }
         }
         // The dock never grows past xxxLarge (it would cover the page); long-press shows the large content viewer.
@@ -121,8 +124,7 @@ private struct Dock: View {
             model.selectedTab = item.tab
         } label: {
             VStack(spacing: 3) {
-                Image(systemName: selected ? item.selectedSymbol : item.symbol)
-                    .font(.body.weight(.semibold))
+                FzyGlyph(selected ? item.selectedSymbol : item.symbol)
                     .foregroundStyle(selected ? Color.accentColor : Palette.inkMuted)
                     .frame(height: 24)
                     .overlay(alignment: .topTrailing) {
@@ -153,7 +155,11 @@ private struct Dock: View {
         .accessibilityValue(unseen > 0 ? Fmt.counted(unseen, one: "تنبيه جديد", two: "تنبيهين جداد", few: "تنبيهات جديدة", many: "تنبيه جديد") : "")
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityShowsLargeContentViewer {
-            Label(item.title, systemImage: item.selectedSymbol)
+            Label {
+                Text(item.title)
+            } icon: {
+                FzyGlyph(item.selectedSymbol)
+            }
         }
     }
 

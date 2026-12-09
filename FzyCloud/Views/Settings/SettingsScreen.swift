@@ -67,8 +67,7 @@ struct SettingsScreen: View {
             Panel(padding: 0) {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(spacing: 14) {
-                        Image(systemName: "iphone")
-                            .font(.title2.weight(.semibold))
+                        FzyGlyph("Icon/Phone", size: 22, relativeTo: .title2)
                             .foregroundStyle(Color.white)
                             .frame(width: 52, height: 52)
                             .background(Color.accentColor.gradient, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -146,10 +145,11 @@ struct SettingsScreen: View {
                     Button {
                         AppLauncher.openNtfy()
                     } label: {
-                        Label(
-                            model.ntfyInstalled ? "افتح تطبيق ntfy" : "نزّل ntfy من App Store",
-                            systemImage: model.ntfyInstalled ? "bell.badge" : "arrow.down.app"
-                        )
+                        Label {
+                            Text(model.ntfyInstalled ? "افتح تطبيق ntfy" : "نزّل ntfy من App Store")
+                        } icon: {
+                            FzyGlyph(model.ntfyInstalled ? "Icon/AlertsActive" : "Icon/DownloadApp", size: 17, relativeTo: .headline)
+                        }
                     }
                     .buttonStyle(QuietCapsule(fullWidth: true))
                     .padding(16)
@@ -200,7 +200,11 @@ struct SettingsScreen: View {
                 dismiss()
                 model.leaveDemo()
             } label: {
-                Label("ارجع لشاشة الربط", systemImage: "arrow.uturn.backward")
+                Label {
+                    Text("ارجع لشاشة الربط")
+                } icon: {
+                    FzyGlyph("Icon/Back", size: 17, relativeTo: .headline)
+                }
             }
             .buttonStyle(QuietCapsule(fullWidth: true))
         } else {
@@ -211,7 +215,7 @@ struct SettingsScreen: View {
                     if model.isUnpairing {
                         ProgressView()
                     } else {
-                        Image(systemName: "iphone.slash")
+                        FzyGlyph("Icon/Unpair", size: 17, relativeTo: .headline)
                             .accessibilityHidden(true)
                     }
                     Text(model.isUnpairing ? "يفصل الجوال…" : "افصل هذا الجوال")
@@ -238,7 +242,7 @@ struct SettingsScreen: View {
 
     private var about: some View {
         VStack(spacing: 10) {
-            Image("BrandMark")
+            Image("Icon/BrandMark")
                 .resizable()
                 .scaledToFit()
                 .accessibilityIgnoresInvertColors()
@@ -469,15 +473,19 @@ private struct CopyField: View {
                 if current == copyCount { copied = false }
             }
         } label: {
-            Label(copied ? "تم" : "انسخ", systemImage: copied ? "checkmark" : "doc.on.doc")
-                .labelStyle(.titleAndIcon)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(copied ? Palette.inkGood : Color.primary)
-                .contentTransition(.symbolEffect(.replace))
-                .padding(.horizontal, 14)
-                .frame(minHeight: 44)
-                .background(Color.primary.opacity(0.07), in: Capsule())
-                .contentShape(Capsule())
+            Label {
+                Text(copied ? "تم" : "انسخ")
+            } icon: {
+                FzyGlyph(copied ? "Icon/Check" : "Icon/Copy", size: 15, relativeTo: .subheadline)
+            }
+            .labelStyle(.titleAndIcon)
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(copied ? Palette.inkGood : Color.primary)
+            .contentTransition(.opacity)
+            .padding(.horizontal, 14)
+            .frame(minHeight: 44)
+            .background(Color.primary.opacity(0.07), in: Capsule())
+            .contentShape(Capsule())
         }
         .buttonStyle(PressScale(scale: 0.95))
         .animation(Motion.out(0.2), value: copied)

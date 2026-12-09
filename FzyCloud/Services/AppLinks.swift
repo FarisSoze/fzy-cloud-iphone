@@ -29,10 +29,10 @@ enum CloudApp: String, CaseIterable, Identifiable {
 
     var imageName: String {
         switch self {
-        case .photos: return "AppPhotos"
-        case .drive: return "AppDrive"
-        case .pass: return "AppPass"
-        case .papers: return "AppPapers"
+        case .photos: return "Tile/Photos"
+        case .drive: return "Tile/Files"
+        case .pass: return "Tile/Passwords"
+        case .papers: return "Tile/Papers"
         }
     }
 

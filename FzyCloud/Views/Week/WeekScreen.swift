@@ -61,7 +61,7 @@ struct WeekScreen: View {
             }
         } else if model.reportLoaded {
             EmptyState(
-                symbol: "doc.text",
+                symbol: "Icon/ReportDocument",
                 title: "ما فيه تقرير للحين",
                 message: "التقرير يتجهّز تلقائياً كل جمعة الساعة 10 الصبح، ويطلع هنا.",
                 actionTitle: "تحديث",
@@ -151,7 +151,7 @@ private struct WeekBody: View {
                                     Text("ما انتسخ: \(item.text)")
                                         .fixedSize(horizontal: false, vertical: true)
                                 } icon: {
-                                    Image(systemName: "moon.zzz.fill")
+                                    FzyGlyph("Icon/NightMissed", size: 15, relativeTo: .subheadline)
                                         .foregroundStyle(Palette.inkWarn)
                                 }
                                 .font(.subheadline)
@@ -211,8 +211,7 @@ private struct WeekBody: View {
     /// The week's dates are the big line; the title and when it was made sit quietly around them.
     private var cover: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Image(systemName: "calendar")
-                .font(.title3.weight(.semibold))
+            FzyGlyph("Icon/DateRange", size: 20, relativeTo: .title3)
                 .foregroundStyle(Color.accentColor)
                 .padding(.bottom, 6)
                 .accessibilityHidden(true)
@@ -284,12 +283,12 @@ private struct WeekBody: View {
             .padding(.vertical, 6)
         } else if problemCount > 0 {
             ProblemsLine(
-                symbol: "exclamationmark.triangle.fill",
+                symbol: "Icon/StatusWarning",
                 ink: Palette.inkWarn,
                 text: "مشاكل: \(report.problems?.bad ?? 0) · تنبيهات: \(report.problems?.warn ?? 0)"
             )
         } else {
-            ProblemsLine(symbol: "checkmark.seal.fill", ink: Palette.inkGood, text: "ما صار شي يقلق خلال الأسبوع")
+            ProblemsLine(symbol: "Icon/StatusGood", ink: Palette.inkGood, text: "ما صار شي يقلق خلال الأسبوع")
         }
     }
 
@@ -430,7 +429,7 @@ private struct ProblemsLine: View {
                 .font(.body)
                 .fixedSize(horizontal: false, vertical: true)
         } icon: {
-            Image(systemName: symbol)
+            FzyGlyph(symbol)
                 .foregroundStyle(ink)
         }
         .padding(18)
@@ -571,8 +570,7 @@ private struct Expandable<Content: View>: View {
                         .font(.headline)
                         .foregroundStyle(Color.primary)
                     Spacer(minLength: 8)
-                    Image(systemName: "chevron.down")
-                        .font(.subheadline.weight(.bold))
+                    FzyGlyph("Icon/Expand", size: 15, relativeTo: .subheadline)
                         .foregroundStyle(Palette.inkMuted)
                         .rotationEffect(.degrees(expanded ? 180 : 0))
                         .accessibilityHidden(true)

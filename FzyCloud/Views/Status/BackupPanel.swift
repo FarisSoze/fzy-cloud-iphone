@@ -26,11 +26,11 @@ extension BackupHealth {
     /// The state's shape, so it reads without colour too.
     var glyph: String {
         switch self {
-        case .ok: return "checkmark"
-        case .late: return "exclamationmark"
-        case .failed: return "xmark"
-        case .running: return "arrow.triangle.2.circlepath"
-        case .unknown: return "minus"
+        case .ok: return "Icon/BackupFinished"
+        case .late: return "Icon/Attention"
+        case .failed: return "Icon/Cross"
+        case .running: return "Icon/BackupRunning"
+        case .unknown: return "Icon/Dash"
         }
     }
 }
@@ -150,7 +150,7 @@ struct BackupPanel: View {
                 // No room for the icon: the state's shape sits before the words instead.
                 HealthBadge(health: shownHealth, loading: loading, size: 26)
             } else {
-                TileIcon(name: "AppBackup", size: 54)
+                TileIcon(name: "Tile/Backup", size: 54)
                     .overlay(alignment: .bottomTrailing) {
                         HealthBadge(health: shownHealth, loading: loading, size: 24)
                             .offset(x: 6, y: 6)
@@ -180,8 +180,8 @@ struct BackupPanel: View {
                     .foregroundStyle(Palette.inkMuted)
             }
             layout {
-                SnapshotWell(symbol: "folder.fill", title: "ملفات السحابة", snapshot: backup.lastFiles)
-                SnapshotWell(symbol: "cylinder.split.1x2.fill", title: "قواعد البيانات", snapshot: backup.lastDocker)
+                SnapshotWell(symbol: "Icon/CloudFiles", title: "ملفات السحابة", snapshot: backup.lastFiles)
+                SnapshotWell(symbol: "Icon/Databases", title: "قواعد البيانات", snapshot: backup.lastDocker)
             }
         }
     }
@@ -193,9 +193,9 @@ struct BackupPanel: View {
             : AnyLayout(HStackLayout(alignment: .top, spacing: 14))
 
         layout {
-            Fact(symbol: "clock.fill", title: "النسخة الجاية", value: nextText(backup.next))
+            Fact(symbol: "Icon/BackupScheduled", title: "النسخة الجاية", value: nextText(backup.next))
             Fact(
-                symbol: "externaldrive.fill",
+                symbol: backup.attached == false ? "Icon/DriveMissing" : "Icon/BackupDrive",
                 title: "قرص النسخ (E)",
                 value: attachedText(backup.attached),
                 valueInk: backup.attached == false ? Palette.inkWarn : Color.primary
@@ -212,7 +212,7 @@ struct BackupPanel: View {
                 if model.backupStarting {
                     ProgressView()
                 } else {
-                    Image(systemName: "arrow.clockwise.icloud")
+                    FzyGlyph("Icon/BackupNow", size: 17, relativeTo: .headline)
                         .accessibilityHidden(true)
                 }
                 Text("انسخ الآن")
@@ -279,10 +279,10 @@ private struct HealthBadge: View {
                 ProgressView()
                     .controlSize(.mini)
             } else {
-                Image(systemName: health.glyph)
-                    .font(.system(size: size * 0.46, weight: .bold))
+                FzyGlyph.sized(health.glyph, at: size * 0.46)
                     .foregroundStyle(Color.white)
-                    .contentTransition(.symbolEffect(.replace))
+                    .id(health.glyph)
+                    .transition(.opacity)
             }
         }
         .frame(width: size, height: size)
@@ -313,7 +313,7 @@ private struct SnapshotWell: View {
             Label {
                 Text(title)
             } icon: {
-                Image(systemName: symbol)
+                FzyGlyph(symbol, size: 13, relativeTo: .footnote)
             }
             .font(.footnote)
             .foregroundStyle(Palette.inkMuted)

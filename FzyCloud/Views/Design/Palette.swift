@@ -60,20 +60,20 @@ enum StatusTone: Equatable, Sendable {
     /// The tone's shape, so it reads without colour too.
     var glyph: String {
         switch self {
-        case .good: return "checkmark"
-        case .warning: return "exclamationmark"
-        case .bad: return "xmark"
-        case .neutral: return "minus"
+        case .good: return "Icon/StatusGood"
+        case .warning: return "Icon/StatusWarning"
+        case .bad: return "Icon/StatusProblem"
+        case .neutral: return "Icon/Dash"
         }
     }
 
-    /// For notices: a filled symbol with the same meaning.
+    /// For notices: the tone's status shape, or information for a neutral notice.
     var noticeSymbol: String {
         switch self {
-        case .good: return "checkmark.circle.fill"
-        case .warning: return "exclamationmark.triangle.fill"
-        case .bad: return "xmark.octagon.fill"
-        case .neutral: return "info.circle.fill"
+        case .good: return "Icon/StatusGood"
+        case .warning: return "Icon/StatusWarning"
+        case .bad: return "Icon/StatusProblem"
+        case .neutral: return "Icon/StatusInfo"
         }
     }
 }

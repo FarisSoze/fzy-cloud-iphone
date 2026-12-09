@@ -80,8 +80,7 @@ private struct AppCard: View {
                     TileIcon(name: app.imageName, size: 48)
                         .opacity(tile.state == .cloudOff ? 0.45 : 1)
                     Spacer(minLength: 8)
-                    Image(systemName: "arrow.up.forward")
-                        .font(.footnote.weight(.bold))
+                    FzyGlyph("Icon/OpenApp", size: 13, relativeTo: .footnote)
                         .foregroundStyle(Palette.inkMuted)
                         .accessibilityHidden(true)
                 }
@@ -113,16 +112,22 @@ private struct AppCard: View {
         .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 24, style: .continuous))
         .contextMenu {
             if let url = tile.url {
-                Button("افتح في Safari", systemImage: "safari") {
+                Button {
                     AppLauncher.open(url)
+                } label: {
+                    Label("افتح في Safari", image: "Icon/Browser")
                 }
-                Button("انسخ الرابط", systemImage: "doc.on.doc") {
+                Button {
                     AppLauncher.copyLink(url)
+                } label: {
+                    Label("انسخ الرابط", image: "Icon/Copy")
                 }
             }
             if !tile.installed {
-                Button("نزّل التطبيق", systemImage: "arrow.down.app") {
+                Button {
                     AppLauncher.openStore(app)
+                } label: {
+                    Label("نزّل التطبيق", image: "Icon/DownloadApp")
                 }
             }
         }

@@ -104,7 +104,7 @@ private struct PairingOverlay: View {
             Color.black.opacity(0.25)
                 .ignoresSafeArea()
             VStack(spacing: 16) {
-                Image("BrandMark")
+                Image("Icon/BrandMark")
                     .resizable()
                     .scaledToFit()
                     .accessibilityIgnoresInvertColors()

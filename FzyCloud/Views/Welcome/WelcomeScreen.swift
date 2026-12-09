@@ -79,7 +79,7 @@ struct WelcomeScreen: View {
 
     private var hero: some View {
         VStack(spacing: 16) {
-            Image("BrandMark")
+            Image("Icon/BrandMark")
                 .resizable()
                 .scaledToFit()
                 .accessibilityIgnoresInvertColors()
@@ -138,12 +138,16 @@ struct WelcomeScreen: View {
             Button {
                 model.enterDemo()
             } label: {
-                Label("جرّب بالعرض التجريبي", systemImage: "sparkles")
-                    .font(.callout.weight(.semibold))
-                    .foregroundStyle(Color.primary)
-                    .padding(.horizontal, 16)
-                    .frame(minHeight: 44)
-                    .contentShape(Rectangle())
+                Label {
+                    Text("جرّب بالعرض التجريبي")
+                } icon: {
+                    FzyGlyph("Icon/Demo", size: 16, relativeTo: .callout)
+                }
+                .font(.callout.weight(.semibold))
+                .foregroundStyle(Color.primary)
+                .padding(.horizontal, 16)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
             }
             .buttonStyle(PressScale())
             .disabled(model.isPairing)

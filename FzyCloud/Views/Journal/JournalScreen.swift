@@ -5,10 +5,10 @@ extension EventKind {
     /// The kind's shape, so it reads without colour too.
     var symbol: String {
         switch self {
-        case .ok: return "checkmark"
-        case .info: return "info"
-        case .warn: return "exclamationmark"
-        case .bad: return "xmark"
+        case .ok: return "Icon/Check"
+        case .info: return "Icon/StatusInfo"
+        case .warn: return "Icon/Attention"
+        case .bad: return "Icon/Cross"
         }
     }
 
@@ -134,7 +134,7 @@ struct JournalScreen: View {
             }
         } else if model.eventsLoaded {
             EmptyState(
-                symbol: "tray",
+                symbol: "Icon/Empty",
                 title: "ما فيه أحداث",
                 message: "أول ما يصير شي على الكمبيوتر بيطلع هنا.",
                 actionTitle: "تحديث",
@@ -178,8 +178,7 @@ struct TimelineRow: View {
                 Rectangle()
                     .fill(isFirst ? Color.clear : Palette.hairline)
                     .frame(width: 1.5, height: 14)
-                Image(systemName: event.kind.symbol)
-                    .font(.system(size: nodeSize * 0.42, weight: .bold))
+                FzyGlyph.sized(event.kind.symbol, at: nodeSize * 0.42)
                     .foregroundStyle(event.kind.ink)
                     .frame(width: nodeSize, height: nodeSize)
                     .background(event.kind.fill.opacity(0.16), in: Circle())

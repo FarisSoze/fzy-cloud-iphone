@@ -61,12 +61,12 @@ struct StatusScreen: View {
     private func heroGlyph(for header: HeaderState) -> String {
         if let error = model.statusError {
             switch error {
-            case .offline: return "wifi.slash"
-            case .unreachable: return "desktopcomputer"
+            case .offline: return "Icon/Offline"
+            case .unreachable: return "Icon/StatusUnreachable"
             default: return header.tone.glyph
             }
         }
-        if model.status?.cloudOff == true { return "power" }
+        if model.status?.cloudOff == true { return "Icon/StatusPaused" }
         return header.tone.glyph
     }
 }
@@ -186,15 +186,15 @@ struct StatusOrb: View {
                     .controlSize(.large)
                     .tint(Color.white)
             } else {
-                Image(systemName: glyph)
-                    .font(.system(size: size * 0.4, weight: .bold))
+                FzyGlyph.sized(glyph, at: size * 0.4)
                     .foregroundStyle(Color.white)
-                    .contentTransition(.symbolEffect(.replace))
-                    .symbolEffect(.bounce, value: reduceMotion ? "" : glyph)
+                    .id(glyph)
+                    .transition(reduceMotion ? .opacity : .scale(scale: 0.88).combined(with: .opacity))
             }
         }
         .frame(width: size * 1.45, height: size * 1.45)
         .animation(Motion.inOut(0.5), value: tone)
+        .animation(reduceMotion ? Motion.gentle : Motion.indicator, value: glyph)
         .accessibilityHidden(true)
     }
 }
@@ -207,17 +207,27 @@ struct DemoChip: View {
 
     var body: some View {
         Menu {
-            Button("ارجع لشاشة الربط", systemImage: "arrow.uturn.backward") {
+            Button {
                 model.leaveDemo()
+            } label: {
+                Label {
+                    Text("ارجع لشاشة الربط")
+                } icon: {
+                    Image("Icon/Back").flipsForRightToLeftLayoutDirection(true)
+                }
             }
         } label: {
-            Label("عرض تجريبي", systemImage: "sparkles")
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(Color.primary)
-                .padding(.horizontal, 14)
-                .frame(minHeight: 34)
-                .background(.regularMaterial, in: Capsule())
-                .overlay {
+            Label {
+                Text("عرض تجريبي")
+            } icon: {
+                FzyGlyph("Icon/Demo", size: 13, relativeTo: .footnote)
+            }
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(Color.primary)
+            .padding(.horizontal, 14)
+            .frame(minHeight: 34)
+            .background(.regularMaterial, in: Capsule())
+            .overlay {
                     Capsule().strokeBorder(Palette.hairline, lineWidth: 0.5)
                 }
                 .frame(minHeight: 44)

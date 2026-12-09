@@ -118,7 +118,7 @@ struct SectionHeading: View {
                     Text(note)
                         .fixedSize(horizontal: false, vertical: true)
                 } icon: {
-                    Image(systemName: "clock.arrow.circlepath")
+                    FzyGlyph("Icon/StatusStale", size: 13, relativeTo: .footnote)
                         .accessibilityHidden(true)
                 }
                 .font(.footnote)
@@ -142,8 +142,7 @@ struct Notice: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Image(systemName: tone.noticeSymbol)
-                .font(.subheadline.weight(.semibold))
+            FzyGlyph(tone.noticeSymbol, size: 15, relativeTo: .subheadline)
                 .foregroundStyle(tone.ink)
                 .accessibilityHidden(true)
             Text(text)
@@ -178,7 +177,7 @@ struct Fact: View {
             Label {
                 Text(title)
             } icon: {
-                Image(systemName: symbol)
+                FzyGlyph(symbol, size: 13, relativeTo: .footnote)
             }
             .font(.footnote)
             .foregroundStyle(Palette.inkMuted)
@@ -272,8 +271,7 @@ struct EmptyState: View {
 
     var body: some View {
         VStack(spacing: 14) {
-            Image(systemName: symbol)
-                .font(.title.weight(.semibold))
+            FzyGlyph(symbol, size: 28, relativeTo: .title)
                 .foregroundStyle(Palette.inkMuted)
                 .frame(width: min(circle, 140), height: min(circle, 140))
                 .background(Palette.well, in: Circle())
@@ -340,9 +338,9 @@ struct LoadFailure: View {
 
     private var symbol: String {
         switch error {
-        case .offline: return "wifi.slash"
-        case .unreachable: return "desktopcomputer"
-        default: return "exclamationmark.triangle"
+        case .offline: return "Icon/Offline"
+        case .unreachable: return "Icon/StatusUnreachable"
+        default: return "Icon/StatusWarning"
         }
     }
 

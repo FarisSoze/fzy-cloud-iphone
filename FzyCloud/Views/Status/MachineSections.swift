@@ -121,8 +121,7 @@ private struct DriveRing: View {
                         .padding(.horizontal, 14)
                         .contentTransition(.numericText())
                 } else {
-                    Image(systemName: "externaldrive.badge.xmark")
-                        .font(.title2)
+                    FzyGlyph("Icon/DriveMissing", size: 22, relativeTo: .title2)
                         .foregroundStyle(Palette.inkMuted)
                 }
             }
@@ -203,7 +202,7 @@ struct LibrarySection: View {
                 VStack(alignment: .leading, spacing: 18) {
                     HStack(alignment: .center, spacing: 14) {
                         if !large {
-                            TileIcon(name: "AppPhotos", size: 48)
+                            TileIcon(name: "Tile/Photos", size: 48)
                         }
                         VStack(alignment: .leading, spacing: 2) {
                             Text(Fmt.count(photos.photos))
@@ -226,9 +225,9 @@ struct LibrarySection: View {
                         ? AnyLayout(VStackLayout(alignment: .leading, spacing: 14))
                         : AnyLayout(HStackLayout(alignment: .top, spacing: 14))
                     layout {
-                        Fact(symbol: "video.fill", title: "فيديو", value: Fmt.count(photos.videos))
+                        Fact(symbol: "Icon/Video", title: "فيديو", value: Fmt.count(photos.videos))
                             .accessibilityHint(stale)
-                        Fact(symbol: "internaldrive.fill", title: "حجم المكتبة", value: Fmt.bytes(photos.bytes))
+                        Fact(symbol: "Icon/InternalDisk", title: "حجم المكتبة", value: Fmt.bytes(photos.bytes))
                             .accessibilityHint(stale)
                     }
                 }
@@ -277,16 +276,16 @@ struct ComputerSection: View {
             SectionHeading("الكمبيوتر")
             Panel(padding: 0) {
                 VStack(spacing: 0) {
-                    MachineRow(symbol: "memorychip", tint: Color(uiColor: .systemPurple), title: "الذاكرة",
+                    MachineRow(symbol: "Icon/Memory", tint: Color(uiColor: .systemPurple), title: "الذاكرة",
                                value: ramText, detail: ramDetail, spokenValue: nil)
                     Hairline().padding(.leading, 62)
-                    MachineRow(symbol: "arrow.up.arrow.down", tint: Color(uiColor: .systemBlue), title: "الشبكة الحين",
+                    MachineRow(symbol: "Icon/Network", tint: Color(uiColor: .systemBlue), title: "الشبكة الحين",
                                value: netText, detail: nil, spokenValue: netSpoken)
                     Hairline().padding(.leading, 62)
-                    MachineRow(symbol: "arrow.down.circle", tint: Color(uiColor: .systemOrange), title: "تحديثات للتطبيقات",
+                    MachineRow(symbol: "Icon/Updates", tint: Color(uiColor: .systemOrange), title: "تحديثات للتطبيقات",
                                value: status.updates > 0 ? String(status.updates) : "ما فيه", detail: nil, spokenValue: nil)
                     Hairline().padding(.leading, 62)
-                    MachineRow(symbol: "desktopcomputer", tint: Color(uiColor: .systemIndigo), title: "وضع الكمبيوتر",
+                    MachineRow(symbol: "Icon/Computer", tint: Color(uiColor: .systemIndigo), title: "وضع الكمبيوتر",
                                value: Fmt.mode(status.mode), detail: nil, spokenValue: nil)
                 }
             }
@@ -319,8 +318,7 @@ private struct MachineRow: View {
         let large = typeSize.isAccessibilitySize
 
         HStack(alignment: large ? .top : .center, spacing: 14) {
-            Image(systemName: symbol)
-                .font(.subheadline.weight(.semibold))
+            FzyGlyph(symbol, size: 15, relativeTo: .subheadline)
                 .foregroundStyle(Color.white)
                 .frame(width: min(square, 48), height: min(square, 48))
                 .background(tint.gradient, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
