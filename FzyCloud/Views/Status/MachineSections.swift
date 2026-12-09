@@ -238,7 +238,7 @@ struct LibrarySection: View {
 
 // MARK: - The PC
 
-/// The PC itself: memory, network, updates and its mode, as rows with small coloured symbol squares.
+/// The PC itself: memory, network and its mode, as rows with small coloured symbol squares.
 struct ComputerSection: View {
     private let status: CloudStatus
     /// False while the PC is not answering: memory and network "now" are then unknown.
@@ -281,9 +281,6 @@ struct ComputerSection: View {
                     Hairline().padding(.leading, 62)
                     MachineRow(symbol: "Icon/Network", tint: Color(uiColor: .systemBlue), title: "الشبكة الحين",
                                value: netText, detail: nil, spokenValue: netSpoken)
-                    Hairline().padding(.leading, 62)
-                    MachineRow(symbol: "Icon/Updates", tint: Color(uiColor: .systemOrange), title: "تحديثات للتطبيقات",
-                               value: status.updates > 0 ? String(status.updates) : "ما فيه", detail: nil, spokenValue: nil)
                     Hairline().padding(.leading, 62)
                     MachineRow(symbol: "Icon/Computer", tint: Color(uiColor: .systemIndigo), title: "وضع الكمبيوتر",
                                value: Fmt.mode(status.mode), detail: nil, spokenValue: nil)

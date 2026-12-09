@@ -61,6 +61,19 @@ enum Prefs {
         static let manualBackupAt = "manualBackupAt"
         static let appLinks = "appLinks"
         static let notify = "notify"
+        static let homeOrder = "homeOrder"
+        static let homeHidden = "homeHidden"
+    }
+
+    /// The home screen's sections in his order (raw values of `HomeSection`), and the ones he hid.
+    static var homeOrder: [String] {
+        get { store.stringArray(forKey: Key.homeOrder) ?? [] }
+        set { store.set(newValue, forKey: Key.homeOrder) }
+    }
+
+    static var homeHidden: [String] {
+        get { store.stringArray(forKey: Key.homeHidden) ?? [] }
+        set { store.set(newValue, forKey: Key.homeHidden) }
     }
 
     static var server: URL? {

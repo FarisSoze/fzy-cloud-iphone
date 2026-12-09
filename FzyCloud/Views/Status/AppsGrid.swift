@@ -61,8 +61,8 @@ struct AppsGrid: View {
     }
 }
 
-/// One app: its icon, its name and its state. Opens the app's sheet (state, update, restart, open); the long press
-/// still opens the app itself, its website or its App Store page.
+/// One app: its icon, its name and its state. A tap opens the app itself (or its website); the long press has its
+/// details sheet (update, restart), Safari, the link and the App Store page.
 private struct AppCard: View {
     private let tile: AppTileInfo
     @Environment(AppModel.self) private var model
@@ -76,7 +76,7 @@ private struct AppCard: View {
         let managed = model.managedApp(for: AppRef(cloudApp: app, project: nil))
 
         Button {
-            model.homeSheet = .app(AppRef(cloudApp: app, project: nil))
+            AppLauncher.open(app, web: tile.url)
         } label: {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .top) {
@@ -89,7 +89,7 @@ private struct AppCard: View {
                         UpdateBadge()
                             .accessibilityHidden(true)
                     } else {
-                        FzyGlyph("Icon/Forward", size: 13, relativeTo: .footnote)
+                        FzyGlyph("Icon/OpenApp", size: 15, relativeTo: .footnote)
                             .foregroundStyle(Palette.inkMuted)
                             .accessibilityHidden(true)
                     }
@@ -122,9 +122,9 @@ private struct AppCard: View {
         .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 24, style: .continuous))
         .contextMenu {
             Button {
-                AppLauncher.open(app, web: tile.url)
+                model.homeSheet = .app(AppRef(cloudApp: app, project: nil))
             } label: {
-                Label("افتح \(app.title)", image: "Icon/OpenApp")
+                Label("الحالة والتحديث", image: "Icon/Updates")
             }
             if let url = tile.url {
                 Button {
@@ -147,11 +147,11 @@ private struct AppCard: View {
             }
         }
         .accessibilityLabel("\(app.title)، \(tile.state.caption)\(managed?.update == true ? "، فيه تحديث" : "")")
-        .accessibilityHint("يفتح الحالة والتحديث وإعادة التشغيل")
+        .accessibilityHint(tile.installed ? "يفتح تطبيق \(app.appName)" : "يفتح \(app.title)")
         // The long-press actions, reachable with VoiceOver too (the Actions rotor).
         .accessibilityActions {
-            Button(tile.installed ? "افتح تطبيق \(app.appName)" : "افتح \(app.title)") {
-                AppLauncher.open(app, web: tile.url)
+            Button("الحالة والتحديث") {
+                model.homeSheet = .app(AppRef(cloudApp: app, project: nil))
             }
             if let url = tile.url {
                 Button("افتح في Safari") {

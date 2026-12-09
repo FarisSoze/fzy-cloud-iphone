@@ -1,8 +1,8 @@
 import SwiftUI
 import UIKit
 
-/// الرئيسية. One question per band, in the order he asks them: is everything fine? did the backup run? then his apps,
-/// the space left, the photo library and the PC itself.
+/// الرئيسية. "Is everything fine?" first, then his sections (backup, apps, control, space, photos, the PC) in the
+/// order he set in Settings, without the ones he hid.
 struct StatusScreen: View {
     @Environment(AppModel.self) private var model
     private let backupAnchor = "status-backup-panel"
@@ -24,30 +24,9 @@ struct StatusScreen: View {
                         ModeBadges()
                     }
 
-                    BackupPanel()
-                        .id(backupAnchor)
-
-                    AppsGrid(tiles: model.appTiles)
-
-                    if model.status != nil {
-                        ControlSection()
-                    }
-
-                    if let status = model.status {
-                        // While the PC is not answering these are the last values it sent: said in words (and with
-                        // grey rings), never shown as live.
-                        let isLive = model.isLive
-                        CapacitySection(
-                            f: status.drives.f,
-                            e: status.drives.e,
-                            isLive: isLive,
-                            updated: model.lastUpdated,
-                            attached: status.backup?.attached
-                        )
-                        if let photos = status.photos {
-                            LibrarySection(photos: photos, isLive: isLive)
-                        }
-                        ComputerSection(status: status, isLive: isLive)
+                    // Below the orb, his sections in his order (Settings → ترتيب الرئيسية).
+                    ForEach(model.homeSections) { section in
+                        sectionView(section)
                     }
                 }
                 .padding(.horizontal, 20)
@@ -76,6 +55,41 @@ struct StatusScreen: View {
                 }
             }
             .controlSheet(model)
+        }
+    }
+
+    @ViewBuilder
+    private func sectionView(_ section: HomeSection) -> some View {
+        switch section {
+        case .backup:
+            BackupPanel()
+                .id(backupAnchor)
+        case .apps:
+            AppsGrid(tiles: model.appTiles)
+        case .control:
+            if model.status != nil {
+                ControlSection()
+            }
+        case .space:
+            // While the PC is not answering these are the last values it sent: said in words (and with
+            // grey rings), never shown as live.
+            if let status = model.status {
+                CapacitySection(
+                    f: status.drives.f,
+                    e: status.drives.e,
+                    isLive: model.isLive,
+                    updated: model.lastUpdated,
+                    attached: status.backup?.attached
+                )
+            }
+        case .photos:
+            if let photos = model.status?.photos {
+                LibrarySection(photos: photos, isLive: model.isLive)
+            }
+        case .computer:
+            if let status = model.status {
+                ComputerSection(status: status, isLive: model.isLive)
+            }
         }
     }
 
@@ -190,28 +204,28 @@ struct StatusOrb: View {
             Circle()
                 .fill(tone.fill.opacity(colorScheme == .dark ? 0.18 : 0.12))
                 .frame(width: size * 1.45, height: size * 1.45)
-            if loading {
-                Circle()
-                    .fill(
-                        LinearGradient(
-                            colors: [tone.fill.opacity(0.74), tone.fill],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
+            // The lit sphere: the state's bright colour, lighter at the top, a thin white rim and a coloured glow.
+            Circle()
+                .fill(
+                    LinearGradient(
+                        colors: [tone.fill.opacity(0.74), tone.fill],
+                        startPoint: .top,
+                        endPoint: .bottom
                     )
-                    .overlay {
-                        Circle().strokeBorder(Color.white.opacity(0.3), lineWidth: 1)
-                    }
-                    .frame(width: size, height: size)
-                    .shadow(color: tone.fill.opacity(0.42), radius: 18, x: 0, y: 10)
+                )
+                .overlay {
+                    Circle().strokeBorder(Color.white.opacity(0.3), lineWidth: 1)
+                }
+                .frame(width: size, height: size)
+                .shadow(color: tone.fill.opacity(0.42), radius: 18, x: 0, y: 10)
+            if loading {
                 ProgressView()
                     .controlSize(.large)
                     .tint(Color.white)
             } else {
-                Image(decorative: glyph)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: size, height: size)
+                Image(systemName: Self.symbol(for: glyph))
+                    .font(.system(size: size * 0.4, weight: .bold))
+                    .foregroundStyle(Color.white)
                     .id(glyph)
                     .transition(reduceMotion ? .opacity : .scale(scale: 0.88).combined(with: .opacity))
             }
@@ -220,6 +234,22 @@ struct StatusOrb: View {
         .animation(Motion.inOut(0.5), value: tone)
         .animation(reduceMotion ? Motion.gentle : Motion.indicator, value: glyph)
         .accessibilityHidden(true)
+    }
+}
+
+extension StatusOrb {
+    /// The white shape inside the orb for each status picture name.
+    static func symbol(for glyph: String) -> String {
+        switch glyph {
+        case "Status/Good": return "checkmark"
+        case "Status/Warning": return "exclamationmark"
+        case "Status/Problem": return "xmark"
+        case "Status/Offline": return "wifi.slash"
+        case "Status/Unreachable": return "desktopcomputer"
+        case "Status/Paused": return "power"
+        case "Status/Stale": return "clock"
+        default: return "minus"
+        }
     }
 }
 

@@ -12,7 +12,7 @@ enum AppTab: Hashable {
 /// (the last status kept), cloudoff = the cloud turned off, problems = an app down, drive E unplugged and a failed backup.
 /// apps = the "كل التطبيقات" sheet, appdetail = the photos app's sheet (an update with notes), mode = the mode switcher.
 enum DemoScreen: String {
-    case welcome, home, backup, events, report, settings, offline, cloudoff, problems, apps, appdetail, mode
+    case welcome, home, backup, events, report, settings, offline, cloudoff, problems, apps, appdetail, mode, layout
 }
 
 /// A sheet over Home.
@@ -195,6 +195,8 @@ final class AppModel {
     /// The mode being switched to (Face ID, then the request).
     private(set) var modeSwitching: PCMode?
     private(set) var modeNotice: ControlNotice?
+    /// The mode just switched to, shown until the PC's status agrees (see `applyStatus`).
+    @ObservationIgnored private var modeHeld: (mode: PCMode, until: Date)?
     /// The photo processing switch's new position while Face ID and the request run.
     private(set) var photosPending: Bool?
     private(set) var photosNotice: ControlNotice?
@@ -239,7 +241,7 @@ final class AppModel {
                 selectedTab = .events
             } else if screen == .report {
                 selectedTab = .report
-            } else if screen == .settings {
+            } else if screen == .settings || screen == .layout {
                 showSettings = true
             } else if screen == .apps {
                 homeSheet = .apps
@@ -286,6 +288,31 @@ final class AppModel {
     var isShowingPairFailure: Bool {
         get { isPaired && pairingFailure != nil }
         set { if !newValue { clearPairingError() } }
+    }
+
+    /// The home screen's sections in his order, and the ones he hid (kept on this phone).
+    var homeOrder: [HomeSection] = HomeSection.order(from: Prefs.homeOrder) {
+        didSet { Prefs.homeOrder = homeOrder.map(\.rawValue) }
+    }
+
+    var homeHidden: Set<HomeSection> = Set(Prefs.homeHidden.compactMap(HomeSection.init(rawValue:))) {
+        didSet { Prefs.homeHidden = HomeSection.standard.filter(homeHidden.contains).map(\.rawValue) }
+    }
+
+    /// The sections the home screen shows, in order.
+    var homeSections: [HomeSection] { homeOrder.filter { !homeHidden.contains($0) } }
+
+    func moveHomeSections(from source: IndexSet, to destination: Int) {
+        homeOrder.move(fromOffsets: source, toOffset: destination)
+    }
+
+    func setHomeSection(_ section: HomeSection, shown: Bool) {
+        if shown { homeHidden.remove(section) } else { homeHidden.insert(section) }
+    }
+
+    func resetHomeLayout() {
+        homeOrder = HomeSection.standard
+        homeHidden = []
     }
 
     /// The Settings toggle: flips right away, then asks for permission (a refusal turns it back off).
@@ -912,6 +939,7 @@ final class AppModel {
                 return
             }
             let applied = PCMode(raw: result.mode) ?? mode
+            modeHeld = (applied, Date().addingTimeInterval(120))
             withAnimation(Self.motion) { status?.mode = applied.rawValue }
             let text = Self.nonEmpty(result.message) ?? applied.sentence
             modeNotice = ControlNotice(tone: .good, text: text)
@@ -1318,6 +1346,16 @@ final class AppModel {
     private func applyStatus(_ received: CloudStatus) {
         var fresh = received
         hideStaleBackupError(in: &fresh)
+        // The PC reads its mode back from a file the mode agent rewrites a little later, so for a short while after
+        // a switch it still says the old one. Keep showing the mode that was switched to until the PC agrees, or two
+        // minutes have passed.
+        if let held = modeHeld {
+            if fresh.mode == held.mode.rawValue || Date() > held.until {
+                modeHeld = nil
+            } else {
+                fresh.mode = held.mode.rawValue
+            }
+        }
         // A refusal ("already running", "drive E not attached") stops being true once that changes.
         if backupMessage != nil, let new = fresh.backup {
             let old = status?.backup
@@ -1517,6 +1555,7 @@ final class AppModel {
         appRequests = [:]
         finishedHere = []
         modeNotice = nil
+        modeHeld = nil
         photosNotice = nil
         pollAtLeastUntil = .distantPast
     }

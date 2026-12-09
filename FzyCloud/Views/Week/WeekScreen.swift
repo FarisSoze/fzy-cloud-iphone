@@ -362,7 +362,8 @@ private struct WeekBody: View {
 
 // MARK: - Parts
 
-/// Seven upright bars, one per night: filled green = backed up, an empty well = missed. The count sits large beside them.
+/// Seven upright bars, one per night: filled green = backed up, an empty well = missed. The bars lead (on the right),
+/// the count sits large after them (on the left).
 private struct NightsStrip: View {
     private let nights: Int
     @ScaledMetric(relativeTo: .body) private var barHeight: CGFloat = 34
@@ -380,14 +381,6 @@ private struct NightsStrip: View {
             : AnyLayout(HStackLayout(alignment: .center, spacing: 18))
 
         layout {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(Fmt.ltr("\(done) / 7"))
-                    .font(.largeTitle.weight(.bold).monospacedDigit())
-                Text(done == 7 ? "كل الليالي نُسخت" : "ليالي نُسخت")
-                    .font(.footnote)
-                    .foregroundStyle(Palette.inkMuted)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
             HStack(spacing: 6) {
                 ForEach(0..<7, id: \.self) { index in
                     RoundedRectangle(cornerRadius: 5, style: .continuous)
@@ -402,8 +395,16 @@ private struct NightsStrip: View {
                         .frame(height: min(barHeight, 56))
                 }
             }
-            .frame(maxWidth: .infinity)
             // Night one first in reading order (right to left), like the week itself.
+            .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: typeSize.isAccessibilitySize ? .leading : .trailing, spacing: 2) {
+                Text(Fmt.ltr("\(done) / 7"))
+                    .font(.largeTitle.weight(.bold).monospacedDigit())
+                Text(done == 7 ? "كل الليالي نُسخت" : "ليالي نُسخت")
+                    .font(.footnote)
+                    .foregroundStyle(Palette.inkMuted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("ليالي النسخ")

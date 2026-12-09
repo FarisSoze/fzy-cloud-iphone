@@ -1,11 +1,12 @@
 import SwiftUI
 import UIKit
 
-/// الإعدادات (a sheet): this phone, instant alerts through ntfy, the app's own background alerts, unpairing, about.
+/// الإعدادات (a sheet): this phone, the home screen's order, instant alerts through ntfy, the app's own background alerts, unpairing, about.
 struct SettingsScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State private var confirmUnpair = false
+    @State private var showsHomeLayout = false
 
     init() {}
 
@@ -13,6 +14,7 @@ struct SettingsScreen: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 30) {
                 deviceSection
+                homeSection
                 ntfySection
                 backgroundSection
                 unpairSection
@@ -25,6 +27,15 @@ struct SettingsScreen: View {
         .background(Palette.canvas)
         .safeAreaInset(edge: .top, spacing: 0) {
             topBar
+        }
+        .sheet(isPresented: $showsHomeLayout) {
+            HomeLayoutSheet()
+        }
+        .task {
+            // Screenshots: the "layout" demo screen opens the order sheet over Settings.
+            guard model.demoScreen == .layout else { return }
+            try? await Task.sleep(for: .milliseconds(500))
+            showsHomeLayout = true
         }
         // Stay open until the PC has answered the unpair request.
         .interactiveDismissDisabled(model.isUnpairing)
@@ -157,6 +168,48 @@ struct SettingsScreen: View {
             }
 
             SetupSteps()
+        }
+    }
+
+    // MARK: Home screen
+
+    private var homeSection: some View {
+        let hidden = model.homeHidden.count
+        return VStack(alignment: .leading, spacing: 12) {
+            SectionHeading("الرئيسية")
+            Button {
+                showsHomeLayout = true
+            } label: {
+                Panel(padding: 18) {
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("ترتيب الرئيسية")
+                                .font(.body.weight(.semibold))
+                                .foregroundStyle(Color.primary)
+                            Text(hidden == 0 ? "رتّب الأقسام وأخفِ اللي ما تبيه" : Self.hiddenText(hidden))
+                                .font(.footnote)
+                                .foregroundStyle(Palette.inkMuted)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        FzyGlyph("Icon/Forward", size: 13, relativeTo: .footnote)
+                            .foregroundStyle(Palette.inkMuted)
+                            .accessibilityHidden(true)
+                    }
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(PressScale())
+            .accessibilityHint("يفتح ترتيب أقسام الرئيسية وإخفاءها")
+        }
+    }
+
+    /// 1 قسم مخفي، 2 قسمين مخفيين، 3–10 أقسام مخفية (six sections at most).
+    private static func hiddenText(_ count: Int) -> String {
+        switch count {
+        case 1: return "قسم مخفي"
+        case 2: return "قسمين مخفيين"
+        default: return "\(count) أقسام مخفية"
         }
     }
 

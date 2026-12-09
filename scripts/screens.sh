@@ -30,7 +30,7 @@ shot() {
 xcrun simctl launch "$DEVICE" "$BUNDLE" -demo -screen home -AppleLanguages "(ar)" -AppleLocale ar_SA; sleep 12
 for LOOK in light dark; do
   xcrun simctl ui "$DEVICE" appearance $LOOK; sleep 3
-  for SCREEN in welcome home backup events report settings offline cloudoff problems apps appdetail mode; do
+  for SCREEN in welcome home backup events report settings offline cloudoff problems apps appdetail mode layout; do
     xcrun simctl terminate "$DEVICE" "$BUNDLE" 2>/dev/null || true
     xcrun simctl launch "$DEVICE" "$BUNDLE" -demo -screen $SCREEN -AppleLanguages "(ar)" -AppleLocale ar_SA
     shot "$OUT/$SCREEN-$LOOK.png"
