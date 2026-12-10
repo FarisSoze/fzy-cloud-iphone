@@ -9,10 +9,10 @@ enum AppTab: Hashable {
 }
 
 /// `-screen <name>` for simulator screenshots. Besides the healthy screens: offline = Home with the PC not answering
-/// (the last status kept), cloudoff = the cloud turned off, problems = an app down, drive E unplugged and a failed backup.
+/// (the last status kept), cloudoff = the cloud turned off, appoff = the PC program closed (its guard answers), problems = an app down, drive E unplugged and a failed backup.
 /// apps = the "كل التطبيقات" sheet, appdetail = the photos app's sheet (an update with notes), mode = the mode switcher.
 enum DemoScreen: String {
-    case welcome, home, backup, events, report, settings, offline, cloudoff, problems, apps, appdetail, mode, layout
+    case welcome, home, backup, events, report, settings, offline, cloudoff, appoff, problems, apps, appdetail, mode, layout
 }
 
 /// A sheet over Home.
@@ -205,6 +205,11 @@ final class AppModel {
     /// What starting the cloud ended with (kept on Home a few seconds after the cloud is back).
     private(set) var cloudNotice: ControlNotice?
     @ObservationIgnored private var cloudPoll: Task<Void, Never>?
+    /// "شغّل البرنامج": Face ID and the request are running.
+    private(set) var appStarting = false
+    /// What opening the PC program ended with (kept on Home a few seconds after it is back).
+    private(set) var appNotice: ControlNotice?
+    @ObservationIgnored private var appPoll: Task<Void, Never>?
     /// Haptics: something the owner asked for went through / was refused.
     private(set) var controlSuccessCount = 0
     private(set) var controlWarningCount = 0
@@ -229,6 +234,7 @@ final class AppModel {
     @ObservationIgnored private var demoMode: PCMode = .normal
     @ObservationIgnored private var demoPhotosPaused = false
     @ObservationIgnored private var demoCloudStarted = false
+    @ObservationIgnored private var demoAppStarted = false
 
     init(arguments: [String] = ProcessInfo.processInfo.arguments) {
         let demo = arguments.contains("-demo")
@@ -383,6 +389,8 @@ final class AppModel {
             switch error {
             case .offline: subtitle = updated
             case .unreachable: subtitle = Self.lines(unreachableHint, updated)
+            case .appDown(let starting):
+                subtitle = Self.lines(starting || appBusy ? "يفتح البرنامج الحين…" : "الكمبيوتر يسمعك. تقدر تشغّل البرنامج من هنا.", updated)
             default: subtitle = Self.lines(error.message, updated)
             }
             return HeaderState(tone: tone, title: headline.title, subtitle: subtitle, canRetry: true)
@@ -397,6 +405,7 @@ final class AppModel {
         switch error {
         case .offline: return .offline
         case .unreachable: return .unreachable
+        case .appDown: return .appDown
         default: return .other
         }
     }
@@ -461,7 +470,7 @@ final class AppModel {
                 updateBackupRunning()
                 publishSnapshot()
                 // The events come from the same PC: no need to wait for a second timeout.
-                if issue.isUnreachable {
+                if issue.isUnreachable || issue.isAppDown {
                     eventsError = issue
                     eventsLoaded = true
                     return
@@ -816,6 +825,7 @@ final class AppModel {
         switch error {
         case .offline: return "الجوال مو متصل بالإنترنت، تقدر تتحكم أول ما يرجع."
         case .unreachable: return "الكمبيوتر ما يرد الحين، تقدر تتحكم أول ما يرجع."
+        case .appDown: return "برنامج الكمبيوتر طافي. شغّله من فوق، وبعدها تقدر تتحكم."
         default: return "ما قدرت أوصل للكمبيوتر الحين، جرّب بعد شوي."
         }
     }
@@ -960,6 +970,98 @@ final class AppModel {
                 controlWarningCount += 1
                 announce(issue.message)
             }
+        }
+    }
+
+    // MARK: Program on
+
+    /// The PC answers through its guard, but the Fzy Cloud program is closed: Home shows the "شغّل البرنامج" card.
+    var appPowerShown: Bool {
+        appNotice != nil || appStarting || appPoll != nil || statusError?.isAppDown == true
+    }
+
+    /// Opening is under way: the phone's request, then waiting for the program to answer.
+    var appBusy: Bool {
+        if appStarting || appPoll != nil { return true }
+        if case .appDown(let starting) = statusError { return starting }
+        return false
+    }
+
+    /// Face ID, then `POST /v1/app/start`. The guard on the PC answers this while the program is closed,
+    /// opens it, and Home re-reads the status until the program answers.
+    func startApp() async {
+        guard !appBusy else { return }
+        appNotice = nil
+        appStarting = true
+        defer { appStarting = false }
+        let session = token
+        guard await authorize("تأكيد تشغيل برنامج الكمبيوتر"), session == token, isPaired else { return }
+
+        if isDemo {
+            try? await Task.sleep(for: .milliseconds(1500))
+            guard isDemo else { return }
+            demoAppStarted = true
+            loadDemoData()
+            finishAppStart(ok: true)
+            return
+        }
+        guard let client = makeClient() else { return }
+        do {
+            let result = try await client.startApp()
+            guard session == token, isPaired else { return }
+            guard result.started else {
+                // 409: it is running already. Just read the status again.
+                await refresh()
+                if isLive { finishAppStart(ok: true) } else {
+                    let text = Self.nonEmpty(result.message) ?? "ما قدرت أشغّل البرنامج. جرّب مرة ثانية."
+                    appNotice = ControlNotice(tone: .bad, text: text)
+                    controlWarningCount += 1
+                    announce(text)
+                }
+                return
+            }
+            announce(Self.nonEmpty(result.message) ?? "يشغّل البرنامج…")
+            watchAppStart()
+        } catch {
+            guard session == token, isPaired else { return }
+            if let issue = classify(error) {
+                appNotice = ControlNotice(tone: .bad, text: issue.message)
+                controlWarningCount += 1
+                announce(issue.message)
+            }
+        }
+    }
+
+    /// Re-reads the status every 3 seconds until the program answers (at most 2 minutes).
+    private func watchAppStart() {
+        appPoll?.cancel()
+        let session = token
+        appPoll = Task { [weak self] in
+            let end = Date().addingTimeInterval(120)
+            while !Task.isCancelled, Date() < end {
+                try? await Task.sleep(for: .seconds(3))
+                guard let self, !Task.isCancelled, session == self.token else { return }
+                await self.refresh(events: false)
+                if self.isLive { break }
+            }
+            guard let self, !Task.isCancelled, session == self.token else { return }
+            self.appPoll = nil
+            self.finishAppStart(ok: self.isLive)
+            if self.isLive { await self.refresh() }
+        }
+    }
+
+    private func finishAppStart(ok: Bool) {
+        let text = ok ? "رجع برنامج الكمبيوتر، وتقدر تتحكم من جديد." : "البرنامج ما رد للحين. شوف الكمبيوتر بعد شوي."
+        let notice = ControlNotice(tone: ok ? .good : .bad, text: text)
+        withAnimation(Self.motion) { appNotice = notice }
+        if ok { controlSuccessCount += 1 } else { controlWarningCount += 1 }
+        announce(text)
+        guard ok else { return }
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(8))
+            guard let self, self.appNotice == notice else { return }
+            withAnimation(Self.motion) { self.appNotice = nil }
         }
     }
 
@@ -1669,6 +1771,11 @@ final class AppModel {
         cloudNotice = nil
         cloudStarting = false
         demoCloudStarted = false
+        appPoll?.cancel()
+        appPoll = nil
+        appNotice = nil
+        appStarting = false
+        demoAppStarted = false
         pollAtLeastUntil = .distantPast
     }
 
@@ -1690,9 +1797,11 @@ final class AppModel {
         appLinks = DemoData.links          // in memory only: demo mode never saves anything
         notifyInfo = DemoData.notify
         // "offline": the PC stopped answering 25 minutes ago; its last status stays on screen.
-        statusError = demoScreen == .offline ? APIError.unreachable : nil
-        eventsError = demoScreen == .offline ? APIError.unreachable : nil
-        lastUpdated = demoScreen == .offline ? now.addingTimeInterval(-25 * 60) : now
+        // "appoff": the program on the PC was closed 40 minutes ago; its guard answers, its last status stays on screen.
+        let appOff = demoScreen == .appoff && !demoAppStarted
+        statusError = demoScreen == .offline ? APIError.unreachable : appOff ? APIError.appDown(starting: false) : nil
+        eventsError = statusError
+        lastUpdated = demoScreen == .offline ? now.addingTimeInterval(-25 * 60) : appOff ? now.addingTimeInterval(-40 * 60) : now
         updateBackupRunning()
         if events.isEmpty { events = DemoData.events() }
         eventsLoaded = true

@@ -1,7 +1,7 @@
 import SwiftUI
 import WidgetKit
 
-/// The Home-screen widget: is everything fine, when the last backup ran, and the PC's mode.
+/// The Home-screen and Lock Screen widget: is everything fine, when the last backup ran, and the PC's mode.
 /// It fetches the status itself (`StatusFetch`, with the read-only key the app saved) about every 15–30 minutes, as iOS
 /// allows, and falls back to the last snapshot saved in the App Group when the PC doesn't answer.
 @main
@@ -18,7 +18,7 @@ struct CloudStatusWidget: Widget {
         }
         .configurationDisplayName("حالة السحابة")
         .description("كل شيء شغّال؟ متى آخر نسخة؟ وعلى أي وضع الكمبيوتر.")
-        .supportedFamilies([.systemSmall, .systemMedium])
+        .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular, .accessoryInline])
     }
 }
 
@@ -122,9 +122,15 @@ struct CloudStatusView: View {
     let entry: SnapshotEntry
     @Environment(\.widgetFamily) private var family
 
+    private var isLockScreen: Bool {
+        family == .accessoryCircular || family == .accessoryRectangular || family == .accessoryInline
+    }
+
     var body: some View {
         Group {
-            if let snapshot = entry.snapshot, snapshot.paired {
+            if isLockScreen {
+                LockScreenStatus(snapshot: entry.snapshot, now: entry.date)
+            } else if let snapshot = entry.snapshot, snapshot.paired {
                 if family == .systemMedium {
                     MediumStatus(snapshot: snapshot, now: entry.date)
                 } else {

@@ -32,6 +32,7 @@ enum DemoData {
         status.mode = "normal"
         status.engine = true
         status.cloudOff = false
+        status.phoneLink = PhoneLink(known: true, guardUp: true, tunnel: true, dockerTunnel: true)
         status.apps = CloudApp.allCases.map { AppState(id: $0.rawValue, up: true, state: "running", url: links[$0.rawValue]) }
 
         var backup = BackupState()

@@ -22,6 +22,12 @@ struct StatusScreen: View {
                         }
                         // The PC's mode and paused photo processing, only when they are not the usual.
                         ModeBadges()
+                        // The PC answers but the Fzy Cloud program on it is closed: open it from here.
+                        if model.appPowerShown {
+                            AppPowerCard()
+                                .padding(.top, 6)
+                                .transition(.opacity)
+                        }
                         // The cloud is off but the PC answers: start it from here.
                         if model.cloudPowerShown {
                             CloudPowerCard()
@@ -105,6 +111,7 @@ struct StatusScreen: View {
             switch error {
             case .offline: return "Status/Offline"
             case .unreachable: return "Status/Unreachable"
+            case .appDown: return "Status/Paused"
             default: return header.tone.medallion
             }
         }

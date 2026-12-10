@@ -10,6 +10,8 @@ enum APIError: Error, Equatable {
     case badResponse
     case invalidServer
     case cancelled
+    /// The PC answers through its guard, but the Fzy Cloud program is closed. `starting`: it is being opened.
+    case appDown(starting: Bool)
 
     var message: String {
         switch self {
@@ -29,7 +31,15 @@ enum APIError: Error, Equatable {
             return "عنوان الخادم غلط. لازم يبدأ بـ https."
         case .cancelled:
             return ""
+        case .appDown(let starting):
+            return starting ? "برنامج Fzy Cloud يشتغل الحين على الكمبيوتر." : "برنامج Fzy Cloud طافي على الكمبيوتر."
         }
+    }
+
+    /// The Fzy Cloud program on the PC is closed (the PC itself answers).
+    var isAppDown: Bool {
+        if case .appDown = self { return true }
+        return false
     }
 
     var isUnreachable: Bool {
@@ -146,6 +156,13 @@ struct APIClient: Sendable {
         return actionResult(response)
     }
 
+    /// Opens the Fzy Cloud program on the PC through its guard (it answers even while the program is closed).
+    /// 409 = it is already running.
+    func startApp() async throws -> AppActionResult {
+        let response = try await send("POST", "/v1/app/start", acceptedCodes: [409])
+        return actionResult(response)
+    }
+
     private func actionResult(_ response: (data: Data, code: Int)) -> AppActionResult {
         var result = (try? JSONDecoder().decode(AppActionResult.self, from: response.data)) ?? AppActionResult()
         if response.code == 409 {
@@ -203,6 +220,7 @@ struct APIClient: Sendable {
         switch code {
         case 401: throw APIError.unauthorized(message)
         case 429: throw APIError.rateLimited(message)
+        case 503 where Self.appDown(in: result.0) != nil: throw APIError.appDown(starting: Self.appDown(in: result.0) ?? false)
         case 502, 503, 504, 520...530: throw APIError.unreachable
         default: throw APIError.server(code, message)
         }
@@ -214,6 +232,13 @@ struct APIClient: Sendable {
         } catch {
             throw APIError.badResponse
         }
+    }
+
+    /// The guard's "program closed" answer: nil when it isn't one, otherwise whether the program is being opened.
+    static func appDown(in data: Data) -> Bool? {
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              object["appDown"] as? Bool == true else { return nil }
+        return object["appStarting"] as? Bool ?? false
     }
 
     static func serverMessage(in data: Data) -> String? {

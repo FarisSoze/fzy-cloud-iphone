@@ -40,11 +40,18 @@ enum StatusFetch {
             return .status(status)
         case 401:
             return .rejected
+        case 503 where Self.isAppDown(result.0):
+            return .failed(.appDown)
         case 502, 503, 504, 520...530:
             return .failed(.unreachable)
         default:
             return .failed(.other)
         }
+    }
+
+    /// The guard on the PC answers 503 {"appDown":true} while the Fzy Cloud program is closed.
+    private static func isAppDown(_ data: Data) -> Bool {
+        (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["appDown"] as? Bool == true
     }
 
     /// The PC sends its local time without a zone and says its offset in the same answer (`utcOffset`): when that

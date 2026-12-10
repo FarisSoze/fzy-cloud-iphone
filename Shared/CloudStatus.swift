@@ -24,6 +24,8 @@ struct CloudStatus: Equatable, Sendable {
     var photosPaused: Bool? = nil
     /// The whole cloud (Docker) being started or stopped on the PC, with its progress line. Nil when nothing ran yet.
     var cloudOp: CloudOp? = nil
+    /// The phone's way to the PC: its guard and the guard's own tunnel. Nil from a PC that doesn't say.
+    var phoneLink: PhoneLink? = nil
 }
 
 extension CloudStatus: Decodable {
@@ -47,6 +49,7 @@ extension CloudStatus: Decodable {
         utcOffset = c.int("utcOffset")
         photosPaused = c.bool("photosPaused")
         cloudOp = c.object(CloudOp.self, "cloudOp")
+        phoneLink = c.object(PhoneLink.self, "phoneLink")
     }
 }
 
@@ -95,6 +98,30 @@ extension CloudOp: Decodable {
         busy = c.bool("busy") ?? false
         text = c.string("text")
         result = c.string("result")
+    }
+}
+
+/// `phoneLink` in the status. `guard`: the small helper on the PC that keeps the phone's door open and can open the
+/// program; `tunnel`: its own Cloudflare tunnel, the one that still works while Docker is off; `dockerTunnel`: the
+/// copy of the same tunnel inside Docker.
+struct PhoneLink: Equatable, Sendable {
+    var known: Bool = false
+    var guardUp: Bool = false
+    var tunnel: Bool = false
+    var dockerTunnel: Bool = false
+
+    /// Both the guard and its tunnel run: the phone can reach the PC even with the cloud or the program off.
+    var isSound: Bool { guardUp && tunnel }
+}
+
+extension PhoneLink: Decodable {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: JSONKey.self)
+        self.init()
+        known = c.bool("known") ?? false
+        guardUp = c.bool("guard") ?? false
+        tunnel = c.bool("tunnel") ?? false
+        dockerTunnel = c.bool("dockerTunnel") ?? false
     }
 }
 

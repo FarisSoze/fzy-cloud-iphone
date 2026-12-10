@@ -271,6 +271,18 @@ struct ComputerSection: View {
         return "تنزيل \(Fmt.speed(net.down))، رفع \(Fmt.speed(net.up)) ميجابت بالثانية"
     }
 
+    /// "طريق الجوال": whether the phone can still reach the PC when the cloud or the program is off.
+    private var linkText: String? {
+        guard isLive, let link = status.phoneLink, link.known else { return nil }
+        if link.isSound { return "سليم" }
+        return link.guardUp ? "نفق الحارس مقطوع" : "الحارس طافي"
+    }
+
+    private var linkDetail: String? {
+        guard isLive, let link = status.phoneLink, link.known, !link.isSound else { return nil }
+        return "يوصل الحين عن طريق السحابة، بس لو طفت ما راح تقدر تشغّلها من الجوال."
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             SectionHeading("الكمبيوتر")
@@ -284,6 +296,11 @@ struct ComputerSection: View {
                     Hairline().padding(.leading, 62)
                     MachineRow(symbol: "Icon/Computer", tint: Color(uiColor: .systemIndigo), title: "وضع الكمبيوتر",
                                value: Fmt.mode(status.mode), detail: nil, spokenValue: nil)
+                    if let linkText {
+                        Hairline().padding(.leading, 62)
+                        MachineRow(symbol: "Icon/Phone", tint: status.phoneLink?.isSound == true ? Color(uiColor: .systemGreen) : Color(uiColor: .systemOrange),
+                                   title: "طريق الجوال", value: linkText, detail: linkDetail, spokenValue: nil)
+                    }
                 }
             }
         }

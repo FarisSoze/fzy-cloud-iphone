@@ -6,6 +6,8 @@ enum StatusProblem: Equatable, Sendable {
     case offline
     /// The PC (or the way to it) is not answering.
     case unreachable
+    /// The PC answers, but the Fzy Cloud program on it is closed (its guard says so).
+    case appDown
     /// Anything else (an error from the PC, an unexpected answer).
     case other
 }
@@ -23,6 +25,7 @@ struct StatusHeadline: Equatable, Sendable {
             switch problem {
             case .offline: return StatusHeadline(tone: .neutral, title: "الجوال مو متصل بالإنترنت")
             case .unreachable: return StatusHeadline(tone: .neutral, title: "الكمبيوتر ما يرد")
+            case .appDown: return StatusHeadline(tone: .neutral, title: "برنامج الكمبيوتر طافي")
             case .other: return StatusHeadline(tone: .warning, title: "ما قدرت أجيب الحالة")
             }
         }
