@@ -239,12 +239,14 @@ struct HealthBadge: View {
 }
 
 /// One of the two latest copies as a plain row: what, when (the prominent part), how big, and files it could not
-/// copy. On one line when it fits; the name over the rest when it does not (large text). Never cut off.
+/// copy. On one line (the name wraps if the line gets tight); the name over the rest at accessibility sizes.
+/// Never cut off.
 struct CopyRow: View {
     private let symbol: String
     private let title: String
     private let snapshot: BackupSnapshot?
     @ScaledMetric(relativeTo: .subheadline) private var sizeColumn: CGFloat = 64
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     init(symbol: String, title: String, snapshot: BackupSnapshot?) {
         self.symbol = symbol
@@ -258,15 +260,7 @@ struct CopyRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    name
-                    Spacer(minLength: 8)
-                    time
-                    // One width for both rows, so the two times line up.
-                    size
-                        .frame(minWidth: sizeColumn, alignment: .trailing)
-                }
+            if typeSize.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: 2) {
                     name
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
@@ -275,18 +269,23 @@ struct CopyRow: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                VStack(alignment: .leading, spacing: 2) {
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
                     name
+                    Spacer(minLength: 8)
                     time
-                        .fixedSize(horizontal: false, vertical: true)
+                        .layoutPriority(1)
+                    // One width for both rows, so the two times line up.
                     size
+                        .frame(minWidth: sizeColumn, alignment: .trailing)
+                        .layoutPriority(1)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
             if let errors = snapshot?.errors, errors > 0 {
                 Text(verbatim: "ملفات لم تُنسخ: \(errors)")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(Palette.inkWarn)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .accessibilityElement(children: .combine)
@@ -296,6 +295,7 @@ struct CopyRow: View {
         Label {
             Text(title)
                 .foregroundStyle(Color.primary)
+                .fixedSize(horizontal: false, vertical: true)
         } icon: {
             FzyGlyph(symbol, size: 15, relativeTo: .subheadline)
                 .foregroundStyle(Palette.inkMuted)
@@ -307,12 +307,14 @@ struct CopyRow: View {
         Text(timeText)
             .font(.subheadline.weight(.semibold).monospacedDigit())
             .foregroundStyle(Color.primary)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private var size: some View {
         Text(Fmt.bytes(snapshot?.size))
             .font(.subheadline.monospacedDigit())
             .foregroundStyle(Palette.inkMuted)
+            .fixedSize(horizontal: false, vertical: true)
             .contentTransition(.numericText())
     }
 }
