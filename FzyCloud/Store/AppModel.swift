@@ -13,8 +13,16 @@ enum AppTab: Hashable {
 /// apps = the "كل التطبيقات" sheet, appdetail = the photos app's sheet (an update with notes), mode = the mode switcher.
 /// backup = the backup screen while a backup runs, backupdone = the same screen with nothing running,
 /// running = Home while a backup runs.
+/// The backup screen scrolled to its schedule clock: clock = the usual night (the two times a few minutes apart),
+/// clockclose = both at the same minute, clocknonext = no next run, clocknolast = no backup yet.
 enum DemoScreen: String {
     case welcome, home, backup, backupdone, running, events, report, settings, offline, cloudoff, appoff, problems, apps, appdetail, mode, layout
+    case clock, clockclose, clocknonext, clocknolast
+
+    /// The backup screen, opened at its schedule.
+    var showsClock: Bool {
+        self == .clock || self == .clockclose || self == .clocknonext || self == .clocknolast
+    }
 }
 
 /// A sheet over Home.
@@ -266,7 +274,7 @@ final class AppModel {
                 homeSheet = .app(AppRef(cloudApp: .photos, project: nil))
             } else if screen == .mode {
                 homeSheet = .mode
-            } else if screen == .backup || screen == .backupdone {
+            } else if screen == .backup || screen == .backupdone || screen?.showsClock == true {
                 homeSheet = .backup
             }
             isPaired = screen != .welcome
@@ -1798,6 +1806,15 @@ final class AppModel {
         demo.photosPaused = demoPhotosPaused
         if demoScreen == .cloudoff && !demoCloudStarted { demo.cloudOff = true; demo.engine = false }
         if demoScreen == .problems { demo = DemoData.withProblems(demo) }
+        if demoScreen == .clockclose, let next = demo.backup?.next {
+            // The last backup at the very minute of the next run, a day earlier.
+            demo.backup?.lastFiles?.at = next.addingTimeInterval(-24 * 3600)
+        }
+        if demoScreen == .clocknonext { demo.backup?.next = nil }
+        if demoScreen == .clocknolast {
+            demo.backup?.lastFiles = nil
+            demo.backup?.lastDocker = nil
+        }
         withAnimation(Self.motion) {
             status = demo
         }

@@ -31,6 +31,14 @@ enum Palette {
     static let warn = Color(uiColor: .systemOrange)
     static let bad = Color(uiColor: .systemRed)
     static let idle = Color(uiColor: .systemGray)
+
+    /// Muted gold for the backup clock (its moon and the "next run" mark). A graphic, never words: dark gold on the
+    /// light surface (5.4:1), soft gold on the dark one.
+    static let gold = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(red: 0.91, green: 0.76, blue: 0.42, alpha: 1)
+            : UIColor(red: 0.54, green: 0.39, blue: 0.09, alpha: 1)
+    })
 }
 
 /// The overall feeling of a status. Used by `AppModel.header`.

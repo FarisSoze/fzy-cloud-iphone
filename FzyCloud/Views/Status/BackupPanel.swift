@@ -196,6 +196,16 @@ enum BackupWords {
         return "النسخة الجاية \(Fmt.relative(next))"
     }
 
+    /// A moment with its time of day, for the rows under the backup clock: "اليوم 4:41 ص", "بكرة 4:30 ص", and on any
+    /// other day the date with the time ("5 Dec 4:30 ص"), since the clock marks a time of day.
+    static func whenText(_ date: Date, now: Date = Date()) -> String {
+        let cal = Fmt.calendar
+        let near = [-1, 0, 1].contains { offset in
+            cal.date(byAdding: .day, value: offset, to: now).map { cal.isDate(date, inSameDayAs: $0) } ?? false
+        }
+        return near ? Fmt.relative(date, now: now) : "\(Fmt.shortDate(date, now: now)) \(Fmt.time(date))"
+    }
+
     static func attachedText(_ attached: Bool?) -> String {
         switch attached {
         case .some(true): return "موصّل"

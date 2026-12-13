@@ -9,6 +9,7 @@ struct BackupScreen: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var confirmStart = false
+    private static let scheduleAnchor = "schedule"
 
     init() {}
 
@@ -18,17 +19,26 @@ struct BackupScreen: View {
         // Running only while the PC answers: a status from before it stopped answering is not "running now".
         let running = model.isBackupRunning
 
-        ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-                nowSection(backup, running: running)
-                if let backup {
-                    lastSection(backup)
-                    scheduleSection(backup)
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 24) {
+                    nowSection(backup, running: running)
+                    if let backup {
+                        lastSection(backup)
+                        scheduleSection(backup)
+                            .id(Self.scheduleAnchor)
+                    }
                 }
+                .padding(.horizontal, 20)
+                .padding(.top, 8)
+                .padding(.bottom, 32)
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 8)
-            .padding(.bottom, 32)
+            .task {
+                // Simulator screenshots of the clock: open at the schedule. Never outside demo screens.
+                guard model.demoScreen?.showsClock == true else { return }
+                try? await Task.sleep(for: .milliseconds(600))
+                proxy.scrollTo(Self.scheduleAnchor, anchor: .top)
+            }
         }
         .background(Palette.canvas)
         .safeAreaInset(edge: .top, spacing: 0) {
@@ -129,33 +139,126 @@ struct BackupScreen: View {
 
     // MARK: Schedule and drive
 
+    /// The clock with its two times, then the backup drive. Each time is written once, in its row under the dial;
+    /// the dial only places it in the day.
     @ViewBuilder
     private func scheduleSection(_ backup: BackupState) -> some View {
+        let lastAt = backup.lastFiles?.at
+        // Only a run that is still ahead gets a mark: one that has passed would look scheduled.
+        let nextAt = backup.next.flatMap { $0 > Date() ? $0 : nil }
+        let nextValue: String = {
+            if let nextAt { return BackupWords.whenText(nextAt) }
+            if backup.next != nil { return "فات موعدها" }
+            return "ما فيه موعد محدد"
+        }()
+
         VStack(alignment: .leading, spacing: 12) {
             SectionHeading("الجدول")
             Panel(padding: 0) {
                 VStack(alignment: .leading, spacing: 0) {
-                    ValueRow(
-                        symbol: "Icon/BackupScheduled",
-                        title: "النسخة الجاية",
-                        value: BackupWords.nextText(backup.next)
-                    )
+                    VStack(spacing: 8) {
+                        Text("الساعة بنظام 24 ساعة")
+                            .font(.footnote)
+                            .foregroundStyle(Palette.inkMuted)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        BackupClock(last: lastAt, next: nextAt)
+                            .frame(maxWidth: .infinity)
+                    }
+                    .padding(.horizontal, 18)
+                    .padding(.top, 14)
+                    .padding(.bottom, 12)
+                    // One stop that names the picture. The times themselves are read once, from the rows below.
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("ساعة مواعيد النسخ، بنظام 24 ساعة")
+                    .accessibilityAddTraits(.isImage)
+
+                    Hairline().padding(.leading, 18)
+
+                    ScheduleRow(
+                        title: "آخر نسخة ناجحة",
+                        value: lastAt.map { BackupWords.whenText($0) } ?? "ما فيه للحين"
+                    ) {
+                        BackupClockMark(.last, present: lastAt != nil)
+                    }
                     .padding(.horizontal, 18)
                     .padding(.vertical, 14)
 
                     Hairline().padding(.leading, 18)
 
-                    ValueRow(
-                        symbol: backup.attached == false ? "Icon/DriveMissing" : "Icon/BackupDrive",
+                    ScheduleRow(title: "النسخة الجاية", value: nextValue) {
+                        BackupClockMark(.next, present: nextAt != nil)
+                    }
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 14)
+
+                    Hairline().padding(.leading, 18)
+
+                    ScheduleRow(
                         title: "قرص النسخ (E)",
                         value: BackupWords.attachedText(backup.attached),
                         valueInk: backup.attached == false ? Palette.inkWarn : Palette.inkMuted
-                    )
+                    ) {
+                        FzyGlyph(backup.attached == false ? "Icon/DriveMissing" : "Icon/BackupDrive", size: 16, relativeTo: .body)
+                            .foregroundStyle(backup.attached == false ? Palette.inkWarn : Palette.inkMuted)
+                    }
                     .padding(.horizontal, 18)
                     .padding(.vertical, 14)
                 }
             }
         }
+    }
+}
+
+/// A row of the schedule panel: a small mark (the clock's swatch, or the drive's icon) in a fixed slot so the names
+/// line up, the name, and its value. The value goes under the name at accessibility sizes. One VoiceOver stop.
+private struct ScheduleRow<Mark: View>: View {
+    private let title: String
+    private let value: String
+    private let valueInk: Color
+    private let mark: Mark
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .body) private var slot: CGFloat = 18
+    /// About the height of a capital in the body font: the mark is centred on the first line of the name.
+    @ScaledMetric(relativeTo: .body) private var capHeight: CGFloat = 12
+
+    init(title: String, value: String, valueInk: Color = Palette.inkMuted, @ViewBuilder mark: () -> Mark) {
+        self.title = title
+        self.value = value
+        self.valueInk = valueInk
+        self.mark = mark()
+    }
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            mark
+                .frame(width: slot)
+                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + capHeight / 2 }
+                .accessibilityHidden(true)
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(value)
+                        .foregroundStyle(valueInk)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+            } else {
+                Text(title)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 8)
+                Text(value)
+                    .foregroundStyle(valueInk)
+                    .multilineTextAlignment(.trailing)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .layoutPriority(1)
+            }
+        }
+        .font(.body)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+        .accessibilityValue(value)
     }
 }
 

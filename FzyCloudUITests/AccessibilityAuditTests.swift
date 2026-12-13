@@ -68,6 +68,9 @@ final class AccessibilityAuditTests: XCTestCase {
     @MainActor func testEventsLargeText() throws { try audit("events", largeText: true) }
     @MainActor func testSettingsLargeText() throws { try audit("settings", largeText: true) }
     @MainActor func testBackupScreenLargeText() throws { try audit("backupdone", largeText: true) }
+    @MainActor func testBackupClock() throws { try audit("clock") }
+    @MainActor func testBackupClockNoNext() throws { try audit("clocknonext") }
+    @MainActor func testBackupClockLargeText() throws { try audit("clock", largeText: true) }
 
     // MARK: - Flows (demo data, nothing leaves the simulator)
 
@@ -152,6 +155,58 @@ final class AccessibilityAuditTests: XCTestCase {
         sleep(1)
         XCTAssertFalse(shown(app, "الجدول"), "the backup screen did not close")
         print("FLOW|backup screen done")
+    }
+
+    /// The rows with exactly this label that speak a value, and that value. The automation tree also lists the
+    /// plain text inside a row (and Home's own texts behind the sheet); those carry no value and are not VoiceOver stops.
+    @MainActor
+    private func row(_ app: XCUIApplication, _ label: String) -> (count: Int, value: String) {
+        let found = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label))
+        _ = found.firstMatch.waitForExistence(timeout: 6)
+        let values = found.allElementsBoundByIndex.compactMap { $0.value as? String }.filter { !$0.isEmpty }
+        return (values.count, values.first ?? "")
+    }
+
+    /// The schedule under the clock: each time is one element (so VoiceOver reads it once), a time carries its day,
+    /// a missing time says so in words, and the drive's state stays.
+    @MainActor
+    func testFlowBackupClockRows() throws {
+        var app = launch("clock")
+        var last = row(app, "آخر نسخة ناجحة")
+        var next = row(app, "النسخة الجاية")
+        let drive = row(app, "قرص النسخ (E)")
+        print("FLOW|clock rows: last=\(last.count) '\(last.value)' next=\(next.count) '\(next.value)' drive=\(drive.count) '\(drive.value)'")
+        XCTAssertEqual(last.count, 1, "'last successful' is not exactly one element")
+        XCTAssertEqual(next.count, 1, "'next run' is not exactly one element")
+        XCTAssertEqual(drive.count, 1, "the drive row is not exactly one element")
+        XCTAssertTrue(last.value.contains("اليوم") || last.value.contains("أمس"), "the last backup has no day: \(last.value)")
+        XCTAssertTrue(last.value.contains(":"), "the last backup has no time: \(last.value)")
+        XCTAssertTrue(next.value.contains("اليوم") || next.value.contains("بكرة"), "the next run has no day: \(next.value)")
+        XCTAssertTrue(next.value.contains(":"), "the next run has no time: \(next.value)")
+        XCTAssertEqual(drive.value, "موصّل", "the drive's state is not shown")
+
+        app = launch("clocknonext")
+        last = row(app, "آخر نسخة ناجحة")
+        next = row(app, "النسخة الجاية")
+        print("FLOW|clock no next: last='\(last.value)' next='\(next.value)'")
+        XCTAssertEqual(next.value, "ما فيه موعد محدد", "a missing next run is not said in words")
+        XCTAssertTrue(last.value.contains(":"), "the last backup lost its time when the next run is missing")
+
+        app = launch("clocknolast")
+        last = row(app, "آخر نسخة ناجحة")
+        next = row(app, "النسخة الجاية")
+        print("FLOW|clock no last: last='\(last.value)' next='\(next.value)'")
+        XCTAssertEqual(last.value, "ما فيه للحين", "a missing last backup is not said in words")
+        XCTAssertTrue(next.value.contains(":"), "the next run lost its time when there is no backup yet")
+
+        app = launch("clockclose")
+        last = row(app, "آخر نسخة ناجحة")
+        next = row(app, "النسخة الجاية")
+        print("FLOW|clock same minute: last='\(last.value)' next='\(next.value)'")
+        XCTAssertEqual(last.value.split(separator: " ").dropFirst().joined(separator: " "),
+                       next.value.split(separator: " ").dropFirst().joined(separator: " "),
+                       "the same-minute case does not show the same time of day")
+        print("FLOW|backup clock done")
     }
 
     /// Settings → ترتيب الرئيسية: hiding a section takes it off Home, and the reset button brings it back.
