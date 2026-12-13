@@ -1,59 +1,48 @@
 import SwiftUI
 import UIKit
 
-/// الرئيسية. "Is everything fine?" first, then his sections (backup, apps, control, space, photos, the PC) in the
+/// الرئيسية. "Is everything fine?" first (one short line), then his sections (backup, apps, control, space, photos, the PC) in the
 /// order he set in Settings, without the ones he hid.
 struct StatusScreen: View {
     @Environment(AppModel.self) private var model
-    private let backupAnchor = "status-backup-panel"
-
     init() {}
 
     var body: some View {
         @Bindable var model = model
         let header = model.header
 
-        ScrollViewReader { proxy in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 34) {
-                    VStack(spacing: 16) {
-                        StatusHero(state: header, glyph: heroGlyph(for: header), showsDemo: model.showsDemoBadge) {
-                            await model.refresh()
-                        }
-                        // The PC's mode and paused photo processing, only when they are not the usual.
-                        ModeBadges()
-                        // The PC answers but the Fzy Cloud program on it is closed: open it from here.
-                        if model.appPowerShown {
-                            AppPowerCard()
-                                .padding(.top, 6)
-                                .transition(.opacity)
-                        }
-                        // The cloud is off but the PC answers: start it from here.
-                        if model.cloudPowerShown {
-                            CloudPowerCard()
-                                .padding(.top, 6)
-                                .transition(.opacity)
-                        }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 28) {
+                VStack(alignment: .leading, spacing: 14) {
+                    StatusHero(state: header, glyph: heroGlyph(for: header), showsDemo: model.showsDemoBadge) {
+                        await model.refresh()
                     }
-
-                    // Below the orb, his sections in his order (Settings → ترتيب الرئيسية).
-                    ForEach(model.homeSections) { section in
-                        sectionView(section)
+                    // The PC's mode and paused photo processing, only when they are not the usual.
+                    ModeBadges()
+                    // The PC answers but the Fzy Cloud program on it is closed: open it from here.
+                    if model.appPowerShown {
+                        AppPowerCard()
+                            .transition(.opacity)
+                    }
+                    // The cloud is off but the PC answers: start it from here.
+                    if model.cloudPowerShown {
+                        CloudPowerCard()
+                            .transition(.opacity)
                     }
                 }
-                .padding(.horizontal, 20)
-                .padding(.bottom, 28)
+
+                // Below the status line, his sections in his order (Settings → ترتيب الرئيسية).
+                ForEach(model.homeSections) { section in
+                    sectionView(section)
+                }
             }
-            .refreshable { await model.refresh() }
-            .background {
-                GlowBackdrop(tint: header.tone.fill)
-                    .animation(Motion.inOut(0.6), value: header.tone)
-            }
-            .task {
-                guard model.demoScreen == .backup else { return }
-                try? await Task.sleep(for: .milliseconds(450))
-                proxy.scrollTo(backupAnchor, anchor: .top)
-            }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 28)
+        }
+        .refreshable { await model.refresh() }
+        .background {
+            GlowBackdrop(tint: header.tone.fill)
+                .animation(Motion.inOut(0.6), value: header.tone)
         }
         .sheet(item: $model.homeSheet) { sheet in
             Group {
@@ -64,6 +53,8 @@ struct StatusScreen: View {
                     AppDetailSheet(ref: ref)
                 case .mode:
                     ModeSheet()
+                case .backup:
+                    BackupScreen()
                 }
             }
             .controlSheet(model)
@@ -75,7 +66,6 @@ struct StatusScreen: View {
         switch section {
         case .backup:
             BackupPanel()
-                .id(backupAnchor)
         case .apps:
             AppsGrid(tiles: model.appTiles)
         case .control:
@@ -105,7 +95,7 @@ struct StatusScreen: View {
         }
     }
 
-    /// The orb's symbol: the tone's shape, or what is really going on when the tone is a quiet grey.
+    /// The status mark's symbol: the tone's shape, or what is really going on when the tone is a quiet grey.
     private func heroGlyph(for header: HeaderState) -> String {
         if let error = model.statusError {
             switch error {
@@ -122,13 +112,15 @@ struct StatusScreen: View {
 
 // MARK: - Hero
 
-/// The answer to "is everything fine?": a lit orb, one big sentence, and what to do if it can't tell.
+/// The answer to "is everything fine?": the state's shape in a quiet mark, one big sentence beside it, and what to
+/// do if it can't tell. Kept short so the backup card and the first apps sit on the first screen.
 struct StatusHero: View {
     private let state: HeaderState
     private let glyph: String
     private let showsDemo: Bool
     private let onRetry: () async -> Void
     @State private var retrying = false
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     init(state: HeaderState, glyph: String, showsDemo: Bool, onRetry: @escaping () async -> Void) {
         self.state = state
@@ -138,32 +130,34 @@ struct StatusHero: View {
     }
 
     var body: some View {
-        VStack(spacing: 18) {
+        // The mark sits beside the words; above them at accessibility sizes, where the line needs the full width.
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: 14))
+
+        VStack(alignment: .leading, spacing: 14) {
             if showsDemo {
-                HStack {
-                    DemoChip()
-                    Spacer(minLength: 0)
-                }
+                DemoChip()
             }
 
-            VStack(spacing: 18) {
-                StatusOrb(tone: state.tone, glyph: glyph, loading: state.loading)
-                VStack(spacing: 8) {
+            layout {
+                StatusMark(tone: state.tone, glyph: glyph, loading: state.loading)
+                VStack(alignment: .leading, spacing: 4) {
                     Text(state.title)
                         .font(.largeTitle.weight(.bold))
-                        .multilineTextAlignment(.center)
+                        .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
                         .contentTransition(.opacity)
                     if let subtitle = state.subtitle {
                         Text(subtitle)
                             .font(.subheadline)
                             .foregroundStyle(Palette.inkMuted)
-                            .multilineTextAlignment(.center)
+                            .multilineTextAlignment(.leading)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
 
@@ -189,18 +183,21 @@ struct StatusHero: View {
                 .transition(.opacity)
             }
         }
-        .padding(.top, showsDemo ? 4 : 28)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, showsDemo ? 4 : 16)
+        .padding(.horizontal, 4)
         .animation(Motion.out(0.3), value: state)
     }
 }
 
-/// A lit sphere in the state's colour with the state's shape inside. It settles with a small bounce when the state
-/// changes (not with Reduce Motion), so a change is noticed without anything moving the rest of the time.
-struct StatusOrb: View {
+/// The state's shape (tick, exclamation mark, cross…) in the state's ink on a pale disc of its colour. No sphere and
+/// no glow: the shape and the sentence beside it carry the state, the colour only supports them. It settles with a
+/// small bounce when the state changes (not with Reduce Motion).
+struct StatusMark: View {
     private let tone: StatusTone
     private let glyph: String
     private let loading: Bool
-    @ScaledMetric(relativeTo: .largeTitle) private var scaled: CGFloat = 84
+    @ScaledMetric(relativeTo: .largeTitle) private var scaled: CGFloat = 52
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
 
@@ -211,47 +208,30 @@ struct StatusOrb: View {
     }
 
     var body: some View {
-        let size = min(scaled, 120)
+        let size = min(scaled, 76)
 
         ZStack {
             Circle()
-                .fill(tone.fill.opacity(colorScheme == .dark ? 0.18 : 0.12))
-                .frame(width: size * 1.45, height: size * 1.45)
-            // The lit sphere: the state's bright colour, lighter at the top, a thin white rim and a coloured glow.
-            Circle()
-                .fill(
-                    LinearGradient(
-                        colors: [tone.fill.opacity(0.74), tone.fill],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                )
-                .overlay {
-                    Circle().strokeBorder(Color.white.opacity(0.3), lineWidth: 1)
-                }
-                .frame(width: size, height: size)
-                .shadow(color: tone.fill.opacity(0.42), radius: 18, x: 0, y: 10)
+                .fill(tone.fill.opacity(colorScheme == .dark ? 0.22 : 0.14))
             if loading {
                 ProgressView()
-                    .controlSize(.large)
-                    .tint(Color.white)
             } else {
                 Image(systemName: Self.symbol(for: glyph))
-                    .font(.system(size: size * 0.4, weight: .bold))
-                    .foregroundStyle(Color.white)
+                    .font(.system(size: size * 0.42, weight: .bold))
+                    .foregroundStyle(tone.ink)
                     .id(glyph)
                     .transition(reduceMotion ? .opacity : .scale(scale: 0.88).combined(with: .opacity))
             }
         }
-        .frame(width: size * 1.45, height: size * 1.45)
+        .frame(width: size, height: size)
         .animation(Motion.inOut(0.5), value: tone)
         .animation(reduceMotion ? Motion.gentle : Motion.indicator, value: glyph)
         .accessibilityHidden(true)
     }
 }
 
-extension StatusOrb {
-    /// The white shape inside the orb for each status picture name.
+extension StatusMark {
+    /// The shape inside the mark for each status picture name.
     static func symbol(for glyph: String) -> String {
         switch glyph {
         case "Status/Good": return "checkmark"

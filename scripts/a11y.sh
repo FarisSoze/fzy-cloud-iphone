@@ -17,7 +17,7 @@ fi
   echo "xcodebuild test exit: $STATUS"
   grep -E "^(A11Y|FLOW)" a11y.log || echo "(no audit lines: the tests did not run, see a11y-tail.log)"
   echo "--- test results"
-  grep -E "Test Case .*(passed|failed)|error:|Executed [0-9]+ test" a11y.log | head -80
+  grep -E "Test Case .*(passed|failed)|error:|Executed [0-9]+ test" a11y.log | head -120
 } > "$OUT/a11y.txt"
 tail -n 300 a11y.log > "$OUT/a11y-tail.log"
 cat "$OUT/a11y.txt"

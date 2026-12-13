@@ -30,7 +30,7 @@ shot() {
 xcrun simctl launch "$DEVICE" "$BUNDLE" -demo -screen home -AppleLanguages "(ar)" -AppleLocale ar_SA; sleep 12
 for LOOK in light dark; do
   xcrun simctl ui "$DEVICE" appearance $LOOK; sleep 3
-  for SCREEN in welcome home backup events report settings offline cloudoff problems apps appdetail mode layout; do
+  for SCREEN in welcome home backup backupdone running events report settings offline cloudoff problems apps appdetail mode layout; do
     xcrun simctl terminate "$DEVICE" "$BUNDLE" 2>/dev/null || true
     xcrun simctl launch "$DEVICE" "$BUNDLE" -demo -screen $SCREEN -AppleLanguages "(ar)" -AppleLocale ar_SA
     shot "$OUT/$SCREEN-$LOOK.png"
@@ -39,7 +39,7 @@ done
 # Large text (Dynamic Type) check: catches labels that get cut off
 xcrun simctl ui "$DEVICE" appearance light
 xcrun simctl ui "$DEVICE" content_size accessibility-large || true
-for SCREEN in home backup; do
+for SCREEN in home backupdone settings; do
   xcrun simctl terminate "$DEVICE" "$BUNDLE" 2>/dev/null || true
   xcrun simctl launch "$DEVICE" "$BUNDLE" -demo -screen $SCREEN -AppleLanguages "(ar)" -AppleLocale ar_SA
   shot "$OUT/$SCREEN-large-text.png"

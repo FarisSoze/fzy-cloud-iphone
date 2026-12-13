@@ -192,6 +192,63 @@ struct Fact: View {
     }
 }
 
+/// A row in a panel: a name (with an optional symbol) and its value on the far side; the value goes under the name
+/// at accessibility sizes. One VoiceOver stop: the name, then the value.
+struct ValueRow: View {
+    private let symbol: String?
+    private let title: String
+    private let value: String
+    private let valueInk: Color
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    init(symbol: String? = nil, title: String, value: String, valueInk: Color = Palette.inkMuted) {
+        self.symbol = symbol
+        self.title = title
+        self.value = value
+        self.valueInk = valueInk
+    }
+
+    var body: some View {
+        Group {
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 2) {
+                    name
+                    Text(value)
+                        .foregroundStyle(valueInk)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    name
+                    Spacer(minLength: 8)
+                    Text(value)
+                        .foregroundStyle(valueInk)
+                        .multilineTextAlignment(.trailing)
+                }
+            }
+        }
+        .font(.body)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+        .accessibilityValue(value)
+    }
+
+    @ViewBuilder
+    private var name: some View {
+        if let symbol {
+            Label {
+                Text(title)
+            } icon: {
+                FzyGlyph(symbol, size: 16, relativeTo: .body)
+                    .foregroundStyle(Palette.inkMuted)
+            }
+        } else {
+            Text(title)
+        }
+    }
+}
+
 /// Square service tiles with a hairline edge for similarly colored panels.
 struct TileIcon: View {
     private let name: String
@@ -375,7 +432,8 @@ struct StatusBarScrim: View {
     }
 }
 
-/// The page colour with a soft light at the top, tinted by the state (a quiet "glance" cue, never the only one).
+/// The page colour with a faint wash of the state's colour at the very top. Barely there on purpose: the state is
+/// said by the words and the mark, and the page stays calm by day and by night.
 struct GlowBackdrop: View {
     private let tint: Color
     @Environment(\.colorScheme) private var colorScheme
@@ -388,21 +446,13 @@ struct GlowBackdrop: View {
         let dark = colorScheme == .dark
         Palette.canvas
             .overlay(alignment: .top) {
-                ZStack {
-                    RadialGradient(
-                        colors: [tint.opacity(dark ? 0.30 : 0.20), tint.opacity(0)],
-                        center: .top,
-                        startRadius: 0,
-                        endRadius: 440
-                    )
-                    RadialGradient(
-                        colors: [Color.accentColor.opacity(dark ? 0.16 : 0.08), Color.accentColor.opacity(0)],
-                        center: UnitPoint(x: 0.9, y: 0),
-                        startRadius: 0,
-                        endRadius: 300
-                    )
-                }
-                .frame(height: 560)
+                RadialGradient(
+                    colors: [tint.opacity(dark ? 0.10 : 0.07), tint.opacity(0)],
+                    center: .top,
+                    startRadius: 0,
+                    endRadius: 340
+                )
+                .frame(height: 400)
             }
             .ignoresSafeArea()
             .accessibilityHidden(true)

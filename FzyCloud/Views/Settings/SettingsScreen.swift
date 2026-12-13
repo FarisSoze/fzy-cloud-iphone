@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// الإعدادات (a sheet): this phone, the home screen's order, instant alerts through ntfy, the app's own background alerts, unpairing, about.
+/// الإعدادات (a sheet): this phone, the home screen's order, instant alerts through ntfy (its button first), the app's own background alerts, unpairing, about.
 struct SettingsScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -12,7 +12,7 @@ struct SettingsScreen: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 30) {
+            VStack(alignment: .leading, spacing: 24) {
                 deviceSection
                 homeSection
                 ntfySection
@@ -73,34 +73,18 @@ struct SettingsScreen: View {
 
     // MARK: This phone
 
+    /// Plain rows: where the phone is paired to, and the name it goes by there.
     private var deviceSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 10) {
             Panel(padding: 0) {
                 VStack(alignment: .leading, spacing: 0) {
-                    HStack(spacing: 14) {
-                        FzyGlyph("Icon/Phone", size: 22, relativeTo: .title2)
-                            .foregroundStyle(Color.white)
-                            .frame(width: 52, height: 52)
-                            .background(Color.accentColor.gradient, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                            .accessibilityHidden(true)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(model.deviceName)
-                                .font(.title3.weight(.bold))
-                                .fixedSize(horizontal: false, vertical: true)
-                            Text(model.isDemo ? "عرض تجريبي" : "مربوط بالكمبيوتر")
-                                .font(.footnote)
-                                .foregroundStyle(Palette.inkMuted)
-                        }
-                        Spacer(minLength: 0)
-                    }
-                    .padding(18)
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("اسم الجوال")
-                    .accessibilityValue(model.deviceName)
+                    ValueRow(title: "عنوان الكمبيوتر", value: model.serverDisplay)
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 14)
 
                     Hairline().padding(.leading, 18)
 
-                    SettingValueRow(title: "عنوان الكمبيوتر", value: model.serverDisplay)
+                    ValueRow(title: "اسم الجوال", value: model.deviceName)
                         .padding(.horizontal, 18)
                         .padding(.vertical, 14)
 
@@ -110,7 +94,8 @@ struct SettingsScreen: View {
                             .font(.footnote)
                             .foregroundStyle(Palette.inkMuted)
                             .fixedSize(horizontal: false, vertical: true)
-                            .padding(18)
+                            .padding(.horizontal, 18)
+                            .padding(.vertical, 14)
                     }
                 }
             }
@@ -125,34 +110,7 @@ struct SettingsScreen: View {
             SectionHeading("التنبيهات الفورية")
             Panel(padding: 0) {
                 VStack(alignment: .leading, spacing: 0) {
-                    // The ntfy app's own fields are in English, hence the English names in brackets.
-                    if let server = model.ntfyServer {
-                        CopyField(title: "الخادم (Server)", value: server)
-                        Hairline().padding(.leading, 18)
-                    }
-                    if let user = model.ntfyUser {
-                        CopyField(title: "المستخدم (Username)", value: user)
-                        Hairline().padding(.leading, 18)
-                        // Chosen on the PC and never sent to the phone, so there is nothing to copy: the row says
-                        // where it is.
-                        FieldText(title: "كلمة السر (Password)", value: "اللي اخترتها في برنامج الكمبيوتر", copyable: false)
-                            .padding(.horizontal, 18)
-                            .padding(.vertical, 14)
-                            .frame(minHeight: 60)
-                        Hairline().padding(.leading, 18)
-                    }
-                    if let topic = model.ntfyTopic {
-                        CopyField(title: "الموضوع (Topic)", value: topic)
-                        Hairline().padding(.leading, 18)
-                    }
-                    if model.ntfyServer == nil {
-                        Text("تطلع بيانات التنبيهات هنا بعد أول اتصال بالكمبيوتر.")
-                            .font(.footnote)
-                            .foregroundStyle(Palette.inkMuted)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .padding(18)
-                        Hairline().padding(.leading, 18)
-                    }
+                    // First, so it is on screen as soon as Settings opens: getting (or opening) ntfy is step one.
                     Button {
                         AppLauncher.openNtfy()
                     } label: {
@@ -163,7 +121,38 @@ struct SettingsScreen: View {
                         }
                     }
                     .buttonStyle(QuietCapsule(fullWidth: true))
-                    .padding(16)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 14)
+
+                    // The ntfy app's own fields are in English, hence the English names in brackets.
+                    if let server = model.ntfyServer {
+                        Hairline().padding(.leading, 18)
+                        CopyField(title: "الخادم (Server)", value: server)
+                    }
+                    if let user = model.ntfyUser {
+                        Hairline().padding(.leading, 18)
+                        CopyField(title: "المستخدم (Username)", value: user)
+                        Hairline().padding(.leading, 18)
+                        // Chosen on the PC and never sent to the phone, so there is nothing to copy: the row says
+                        // where it is.
+                        FieldText(title: "كلمة السر (Password)", value: "اللي اخترتها في برنامج الكمبيوتر", copyable: false)
+                            .padding(.horizontal, 18)
+                            .padding(.vertical, 12)
+                            .frame(minHeight: 60)
+                    }
+                    if let topic = model.ntfyTopic {
+                        Hairline().padding(.leading, 18)
+                        CopyField(title: "الموضوع (Topic)", value: topic)
+                    }
+                    if model.ntfyServer == nil {
+                        Hairline().padding(.leading, 18)
+                        Text("تطلع بيانات التنبيهات هنا بعد أول اتصال بالكمبيوتر.")
+                            .font(.footnote)
+                            .foregroundStyle(Palette.inkMuted)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.horizontal, 18)
+                            .padding(.vertical, 14)
+                    }
                 }
             }
 
@@ -173,35 +162,36 @@ struct SettingsScreen: View {
 
     // MARK: Home screen
 
+    /// One slim row (no heading of its own: the row says what it is) that opens the order sheet.
     private var homeSection: some View {
         let hidden = model.homeHidden.count
-        return VStack(alignment: .leading, spacing: 12) {
-            SectionHeading("الرئيسية")
-            Button {
-                showsHomeLayout = true
-            } label: {
-                Panel(padding: 18) {
-                    HStack(spacing: 12) {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("ترتيب الرئيسية")
-                                .font(.body.weight(.semibold))
-                                .foregroundStyle(Color.primary)
-                            Text(hidden == 0 ? "رتّب الأقسام وأخفِ اللي ما تبيه" : Self.hiddenText(hidden))
-                                .font(.footnote)
-                                .foregroundStyle(Palette.inkMuted)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        FzyGlyph("Icon/Forward", size: 13, relativeTo: .footnote)
+        return Button {
+            showsHomeLayout = true
+        } label: {
+            Panel(padding: 0) {
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("ترتيب الرئيسية")
+                            .font(.body)
+                            .foregroundStyle(Color.primary)
+                        Text(hidden == 0 ? "رتّب الأقسام وأخفِ اللي ما تبيه" : Self.hiddenText(hidden))
+                            .font(.footnote)
                             .foregroundStyle(Palette.inkMuted)
-                            .accessibilityHidden(true)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    FzyGlyph("Icon/Forward", size: 13, relativeTo: .footnote)
+                        .foregroundStyle(Palette.inkMuted)
+                        .accessibilityHidden(true)
                 }
-                .contentShape(Rectangle())
+                .padding(.horizontal, 18)
+                .padding(.vertical, 12)
+                .frame(minHeight: 52)
             }
-            .buttonStyle(PressScale())
-            .accessibilityHint("يفتح ترتيب أقسام الرئيسية وإخفاءها")
+            .contentShape(Rectangle())
         }
+        .buttonStyle(PressScale())
+        .accessibilityHint("يفتح ترتيب أقسام الرئيسية وإخفاءها")
     }
 
     /// 1 قسم مخفي، 2 قسمين مخفيين، 3–10 أقسام مخفية (six sections at most).
@@ -306,7 +296,7 @@ struct SettingsScreen: View {
                 .foregroundStyle(Palette.inkMuted)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
-            SettingValueRow(title: "الإصدار", value: Self.appVersion)
+            ValueRow(title: "الإصدار", value: Self.appVersion)
                 .fixedSize()
         }
         .frame(maxWidth: .infinity)
@@ -338,43 +328,6 @@ private struct Footnote: View {
             .foregroundStyle(Palette.inkMuted)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 6)
-    }
-}
-
-/// A name and its value on the far side (under it at accessibility sizes). One VoiceOver stop.
-private struct SettingValueRow: View {
-    private let title: String
-    private let value: String
-    @Environment(\.dynamicTypeSize) private var typeSize
-
-    init(title: String, value: String) {
-        self.title = title
-        self.value = value
-    }
-
-    var body: some View {
-        Group {
-            if typeSize.isAccessibilitySize {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title)
-                    Text(value)
-                        .foregroundStyle(Palette.inkMuted)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            } else {
-                HStack(spacing: 8) {
-                    Text(title)
-                    Spacer(minLength: 8)
-                    Text(value)
-                        .foregroundStyle(Palette.inkMuted)
-                        .multilineTextAlignment(.trailing)
-                }
-            }
-        }
-        .font(.body)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(title)
-        .accessibilityValue(value)
     }
 }
 

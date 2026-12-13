@@ -35,7 +35,8 @@ extension BackupHealth {
     }
 }
 
-/// The backup band on Home: how the last backup went, the two latest copies, the next run, drive E, and "انسخ الآن".
+/// The backup card on Home: how the last backup went, the two latest copies and "انسخ الآن". The headline opens the
+/// backup screen, which has the rest (the schedule, the backup drive).
 struct BackupPanel: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -57,14 +58,21 @@ struct BackupPanel: View {
         VStack(alignment: .leading, spacing: 12) {
             SectionHeading("النسخ الاحتياطي", note: staleNote)
 
-            Panel {
-                VStack(alignment: .leading, spacing: 18) {
-                    headline(backup: backup, health: health)
+            Panel(padding: 18) {
+                VStack(alignment: .leading, spacing: 14) {
+                    Button {
+                        model.homeSheet = .backup
+                    } label: {
+                        headline(backup: backup, health: health)
+                    }
+                    .buttonStyle(PressScale())
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityHint("يفتح تفاصيل النسخ الاحتياطي")
 
                     if let backup {
-                        // Lead of the "backup started" moment: the strip comes in as the button leaves, together.
+                        // Lead of the "backup started" moment: the bar comes in as the button leaves, together.
                         if running {
-                            RunningStrip(phase: backup.phase)
+                            RunningProgress(phase: backup.phase)
                                 .transition(
                                     reduceMotion
                                         ? AnyTransition.opacity
@@ -73,13 +81,11 @@ struct BackupPanel: View {
                         }
 
                         if health == .late && !running {
-                            Text("ما صارت نسخة من أكثر من يوم ونص. خلّ الكمبيوتر شغّال وقت النسخة الليلية، أو اضغط «انسخ الآن».")
+                            Text(BackupWords.lateHint)
                                 .font(.footnote)
                                 .foregroundStyle(Palette.inkMuted)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
-
-                        snapshots(backup, health: health)
 
                         if let failure = backup.failureText, !running {
                             Notice(failure, tone: .bad)
@@ -87,23 +93,22 @@ struct BackupPanel: View {
 
                         Hairline()
 
-                        facts(backup)
+                        VStack(alignment: .leading, spacing: 10) {
+                            // While one runs, or after a failed or missed one, these are not the backup in the headline.
+                            if health == .running || health == .failed || health == .late {
+                                Text("آخر نسخة مكتملة")
+                                    .font(.footnote.weight(.semibold))
+                                    .foregroundStyle(Palette.inkMuted)
+                            }
+                            CopyRow(symbol: "Icon/CloudFiles", title: "ملفات السحابة", snapshot: backup.lastFiles)
+                            CopyRow(symbol: "Icon/Databases", title: "قواعد البيانات", snapshot: backup.lastDocker)
+                        }
                     }
 
-                    // While a backup runs, the headline and the strip show the progress, so the button steps aside.
+                    // While a backup runs, the headline and the bar show it, so the button steps aside.
                     if !running {
-                        VStack(spacing: 10) {
-                            startButton(attached: backup?.attached)
-                            if let reason = blockedReason {
-                                Text(reason)
-                                    .font(.footnote)
-                                    .foregroundStyle(Palette.inkMuted)
-                                    .multilineTextAlignment(.center)
-                                    .fixedSize(horizontal: false, vertical: true)
-                                    .frame(maxWidth: .infinity)
-                            }
-                        }
-                        .transition(.opacity)
+                        BackupStartControl(confirm: $confirmStart)
+                            .transition(.opacity)
                     }
 
                     if let message = model.backupMessage {
@@ -116,18 +121,7 @@ struct BackupPanel: View {
         .animation(Motion.choose(Motion.out(0.32), reduceMotion: reduceMotion), value: running)
         .animation(Motion.choose(Motion.out(0.25), reduceMotion: reduceMotion), value: model.backupMessage)
         // On the panel, not on the button: a poll that starts a backup removes the button but must not close the dialog.
-        .confirmationDialog(
-            "تنسخ ملفات السحابة الحين؟",
-            isPresented: $confirmStart,
-            titleVisibility: .visible
-        ) {
-            Button("ابدأ النسخ") {
-                Task { await model.startBackup() }
-            }
-            Button("إلغاء", role: .cancel) {}
-        } message: {
-            Text("بينسخ ملفات السحابة (الصور والأوراق) على قرص النسخ E. ممكن ياخذ وقت، والسحابة تكمل شغلها عادي. كلمات السر وتطبيق «الملفات» ما تدخل في هذي النسخة، تنتسخ مع النسخة الليلية بس.")
-        }
+        .backupStartDialog(isPresented: $confirmStart)
         .sensoryFeedback(.success, trigger: model.backupStartCount)
         .sensoryFeedback(trigger: model.backupMessage) { _, new in
             new == nil ? nil : SensoryFeedback.warning
@@ -136,7 +130,8 @@ struct BackupPanel: View {
 
     // MARK: Parts
 
-    /// The backup tile icon wearing the state as a badge, and the headline.
+    /// The backup tile icon wearing the state as a badge, the headline with the next run under it, and the arrow
+    /// to the backup screen.
     @ViewBuilder
     private func headline(backup: BackupState?, health: BackupHealth) -> some View {
         let loading = backup == nil && model.status == nil && model.statusError == nil
@@ -144,113 +139,64 @@ struct BackupPanel: View {
             ? health.headline
             : (loading ? "يجيب حالة النسخ…" : "ما وصلت بيانات النسخ من الكمبيوتر")
         let shownHealth: BackupHealth = backup != nil ? health : .unknown
+        // Only under a healthy headline: anything else already has its own line below.
+        let next: String? = shownHealth == .ok ? BackupWords.nextLine(backup?.next) : nil
 
         HStack(alignment: .center, spacing: 14) {
             if typeSize.isAccessibilitySize {
                 // No room for the icon: the state's shape sits before the words instead.
                 HealthBadge(health: shownHealth, loading: loading, size: 26)
             } else {
-                TileIcon(name: "Tile/Backup", size: 54)
+                TileIcon(name: "Tile/Backup", size: 48)
                     .overlay(alignment: .bottomTrailing) {
-                        HealthBadge(health: shownHealth, loading: loading, size: 24)
+                        HealthBadge(health: shownHealth, loading: loading, size: 22)
                             .offset(x: 6, y: 6)
                     }
             }
-            Text(text)
-                .font(.title3.weight(.bold))
-                .fixedSize(horizontal: false, vertical: true)
-                .contentTransition(.opacity)
-            Spacer(minLength: 0)
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
-    }
-
-    @ViewBuilder
-    private func snapshots(_ backup: BackupState, health: BackupHealth) -> some View {
-        let layout = typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
-            : AnyLayout(HStackLayout(alignment: .top, spacing: 10))
-
-        VStack(alignment: .leading, spacing: 10) {
-            // While one runs, or after a failed or missed one, these are not the backup in the headline.
-            if health == .running || health == .failed || health == .late {
-                Text("آخر نسخة مكتملة")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Palette.inkMuted)
-            }
-            layout {
-                SnapshotWell(symbol: "Icon/CloudFiles", title: "ملفات السحابة", snapshot: backup.lastFiles)
-                SnapshotWell(symbol: "Icon/Databases", title: "قواعد البيانات", snapshot: backup.lastDocker)
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func facts(_ backup: BackupState) -> some View {
-        let layout = typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 14))
-            : AnyLayout(HStackLayout(alignment: .top, spacing: 14))
-
-        layout {
-            Fact(symbol: "Icon/BackupScheduled", title: "النسخة الجاية", value: nextText(backup.next))
-            Fact(
-                symbol: backup.attached == false ? "Icon/DriveMissing" : "Icon/BackupDrive",
-                title: "قرص النسخ (E)",
-                value: attachedText(backup.attached),
-                valueInk: backup.attached == false ? Palette.inkWarn : Color.primary
-            )
-        }
-    }
-
-    private func startButton(attached: Bool?) -> some View {
-        Button {
-            model.clearBackupMessage()
-            confirmStart = true
-        } label: {
-            HStack(spacing: 10) {
-                if model.backupStarting {
-                    ProgressView()
-                } else {
-                    FzyGlyph("Icon/BackupNow", size: 17, relativeTo: .headline)
-                        .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(text)
+                    .font(.title3.weight(.bold))
+                    .foregroundStyle(Color.primary)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .contentTransition(.opacity)
+                if let next {
+                    Text(next)
+                        .font(.footnote)
+                        .foregroundStyle(Palette.inkMuted)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                Text("انسخ الآن")
             }
+            Spacer(minLength: 8)
+            FzyGlyph("Icon/Forward", size: 13, relativeTo: .footnote)
+                .foregroundStyle(Palette.inkMuted)
+                .accessibilityHidden(true)
         }
-        .buttonStyle(ProminentCapsule())
-        // Not while the PC isn't answering or without drive E: the PC would only refuse. The line under it says why.
-        .disabled(model.backupStarting || !model.isLive || attached == false)
-        .accessibilityHint(blockedReason ?? "")
+        .frame(minHeight: 48)
+        .contentShape(Rectangle())
     }
+}
 
-    // MARK: Words
+// MARK: - Shared with the backup screen
 
-    /// Why "انسخ الآن" can't be used right now: said under the button, and as its VoiceOver hint.
-    private var blockedReason: String? {
-        if let error = model.statusError {
-            switch error {
-            case .offline:
-                return "الجوال مو متصل بالإنترنت، تقدر تنسخ أول ما يرجع."
-            case .unreachable:
-                return "الكمبيوتر ما يرد الحين، تقدر تنسخ أول ما يرجع."
-            default:
-                return "ما قدرت أوصل للكمبيوتر الحين، جرّب بعد شوي."
-            }
-        }
-        if model.status?.backup?.attached == false {
-            return "وصّل قرص النسخ E بالكمبيوتر عشان تقدر تنسخ."
-        }
-        return nil
-    }
+/// Words both the card and the backup screen say.
+enum BackupWords {
+    static let lateHint = "ما صارت نسخة من أكثر من يوم ونص. خلّ الكمبيوتر شغّال وقت النسخة الليلية، أو اضغط «انسخ الآن»."
 
     /// The next nightly run, only while it is still ahead: a time that has already passed would look live.
-    private func nextText(_ next: Date?) -> String {
+    static func nextText(_ next: Date?) -> String {
         guard let next, next > Date() else { return "—" }
         return Fmt.relative(next)
     }
 
-    private func attachedText(_ attached: Bool?) -> String {
+    /// "النسخة الجاية بكرة 4:30 ص", or nothing when there is no run ahead.
+    static func nextLine(_ next: Date?) -> String? {
+        guard let next, next > Date() else { return nil }
+        return "النسخة الجاية \(Fmt.relative(next))"
+    }
+
+    static func attachedText(_ attached: Bool?) -> String {
         switch attached {
         case .some(true): return "موصّل"
         case .some(false): return "مو موصّل"
@@ -260,12 +206,12 @@ struct BackupPanel: View {
 }
 
 /// A small round badge in the state's colour with its shape inside (a spinner while loading).
-private struct HealthBadge: View {
+struct HealthBadge: View {
     private let health: BackupHealth
     private let loading: Bool
     private let size: CGFloat
 
-    init(health: BackupHealth, loading: Bool, size: CGFloat) {
+    init(health: BackupHealth, loading: Bool = false, size: CGFloat) {
         self.health = health
         self.loading = loading
         self.size = size
@@ -292,11 +238,13 @@ private struct HealthBadge: View {
     }
 }
 
-/// One of the two latest copies, in a well: when (the prominent line), how big, and files it could not copy.
-private struct SnapshotWell: View {
+/// One of the two latest copies as a plain row: what, when (the prominent part), how big, and files it could not
+/// copy. On one line when it fits; the name over the rest when it does not (large text). Never cut off.
+struct CopyRow: View {
     private let symbol: String
     private let title: String
     private let snapshot: BackupSnapshot?
+    @ScaledMetric(relativeTo: .subheadline) private var sizeColumn: CGFloat = 64
 
     init(symbol: String, title: String, snapshot: BackupSnapshot?) {
         self.symbol = symbol
@@ -309,36 +257,69 @@ private struct SnapshotWell: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Label {
-                Text(title)
-            } icon: {
-                FzyGlyph(symbol, size: 13, relativeTo: .footnote)
+        VStack(alignment: .leading, spacing: 4) {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    name
+                    Spacer(minLength: 8)
+                    time
+                    // One width for both rows, so the two times line up.
+                    size
+                        .frame(minWidth: sizeColumn, alignment: .trailing)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    name
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        time
+                        size
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: .leading, spacing: 2) {
+                    name
+                    time
+                        .fixedSize(horizontal: false, vertical: true)
+                    size
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .font(.footnote)
-            .foregroundStyle(Palette.inkMuted)
-            Text(timeText)
-                .font(.headline.monospacedDigit())
-                .fixedSize(horizontal: false, vertical: true)
-            Text(Fmt.bytes(snapshot?.size))
-                .font(.subheadline.monospacedDigit())
-                .foregroundStyle(Palette.inkMuted)
-                .contentTransition(.numericText())
             if let errors = snapshot?.errors, errors > 0 {
                 Text(verbatim: "ملفات لم تُنسخ: \(errors)")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(Palette.inkWarn)
             }
         }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Palette.well, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .accessibilityElement(children: .combine)
+    }
+
+    private var name: some View {
+        Label {
+            Text(title)
+                .foregroundStyle(Color.primary)
+        } icon: {
+            FzyGlyph(symbol, size: 15, relativeTo: .subheadline)
+                .foregroundStyle(Palette.inkMuted)
+        }
+        .font(.subheadline)
+    }
+
+    private var time: some View {
+        Text(timeText)
+            .font(.subheadline.weight(.semibold).monospacedDigit())
+            .foregroundStyle(Color.primary)
+    }
+
+    private var size: some View {
+        Text(Fmt.bytes(snapshot?.size))
+            .font(.subheadline.monospacedDigit())
+            .foregroundStyle(Palette.inkMuted)
+            .contentTransition(.numericText())
     }
 }
 
-/// What the running backup is doing, over a thin bar that sweeps right to left (reading direction).
-private struct RunningStrip: View {
+/// What the running backup is doing, over a thin bar that keeps sweeping. The PC sends no percentage, so the bar
+/// only says "working": it never pretends to know how far along the backup is.
+struct RunningProgress: View {
     private let phase: String?
 
     init(phase: String?) {
@@ -346,21 +327,19 @@ private struct RunningStrip: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 10) {
             Text(Fmt.backupPhase(phase))
                 .font(.subheadline.weight(.semibold))
                 .fixedSize(horizontal: false, vertical: true)
             SweepBar()
         }
-        .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.accentColor.opacity(0.1), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .accessibilityElement(children: .combine)
     }
 }
 
 /// Indeterminate progress. Constant motion, so linear. With Reduce Motion the bar stays put and only breathes.
-private struct SweepBar: View {
+struct SweepBar: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init() {}
@@ -392,5 +371,100 @@ private struct SweepBar: View {
         // Plain left-to-right coordinates, so the sweep's direction is set by the numbers above (right to left).
         .environment(\.layoutDirection, .leftToRight)
         .accessibilityHidden(true)
+    }
+}
+
+/// "انسخ الآن", with the reason under it when it can't be used. It only asks: the dialog that starts the backup
+/// hangs on the screen around it (`backupStartDialog`), so a poll that removes this button can't close the dialog.
+struct BackupStartControl: View {
+    @Environment(AppModel.self) private var model
+    @Binding private var confirm: Bool
+
+    init(confirm: Binding<Bool>) {
+        _confirm = confirm
+    }
+
+    var body: some View {
+        let reason = blockedReason
+
+        VStack(spacing: 10) {
+            Button {
+                model.clearBackupMessage()
+                confirm = true
+            } label: {
+                HStack(spacing: 10) {
+                    if model.backupStarting {
+                        ProgressView()
+                    } else {
+                        FzyGlyph("Icon/BackupNow", size: 17, relativeTo: .headline)
+                            .accessibilityHidden(true)
+                    }
+                    Text("انسخ الآن")
+                }
+            }
+            .buttonStyle(ProminentCapsule())
+            // Not while the PC isn't answering or without drive E: the PC would only refuse. The line under it says why.
+            .disabled(model.backupStarting || !model.isLive || model.status?.backup?.attached == false)
+            .accessibilityHint(reason ?? "")
+
+            if let reason {
+                Text(reason)
+                    .font(.footnote)
+                    .foregroundStyle(Palette.inkMuted)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity)
+            }
+        }
+    }
+
+    /// Why "انسخ الآن" can't be used right now: said under the button, and as its VoiceOver hint.
+    private var blockedReason: String? {
+        if let error = model.statusError {
+            switch error {
+            case .offline:
+                return "الجوال مو متصل بالإنترنت، تقدر تنسخ أول ما يرجع."
+            case .unreachable:
+                return "الكمبيوتر ما يرد الحين، تقدر تنسخ أول ما يرجع."
+            default:
+                return "ما قدرت أوصل للكمبيوتر الحين، جرّب بعد شوي."
+            }
+        }
+        if model.status?.backup?.attached == false {
+            return "وصّل قرص النسخ E بالكمبيوتر عشان تقدر تنسخ."
+        }
+        return nil
+    }
+}
+
+private struct BackupStartDialog: ViewModifier {
+    @Environment(AppModel.self) private var model
+    @Binding private var isPresented: Bool
+
+    init(isPresented: Binding<Bool>) {
+        _isPresented = isPresented
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .confirmationDialog(
+                "تنسخ ملفات السحابة الحين؟",
+                isPresented: $isPresented,
+                titleVisibility: .visible
+            ) {
+                Button("ابدأ النسخ") {
+                    Task { await model.startBackup() }
+                }
+                Button("إلغاء", role: .cancel) {}
+            } message: {
+                Text("بينسخ ملفات السحابة (الصور والأوراق) على قرص النسخ E. ممكن ياخذ وقت، والسحابة تكمل شغلها عادي. كلمات السر وتطبيق «الملفات» ما تدخل في هذي النسخة، تنتسخ مع النسخة الليلية بس.")
+            }
+    }
+}
+
+extension View {
+    /// The "تنسخ ملفات السحابة الحين؟" dialog for a screen that holds a `BackupStartControl`.
+    func backupStartDialog(isPresented: Binding<Bool>) -> some View {
+        modifier(BackupStartDialog(isPresented: isPresented))
     }
 }

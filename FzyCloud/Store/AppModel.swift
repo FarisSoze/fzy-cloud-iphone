@@ -11,8 +11,10 @@ enum AppTab: Hashable {
 /// `-screen <name>` for simulator screenshots. Besides the healthy screens: offline = Home with the PC not answering
 /// (the last status kept), cloudoff = the cloud turned off, appoff = the PC program closed (its guard answers), problems = an app down, drive E unplugged and a failed backup.
 /// apps = the "كل التطبيقات" sheet, appdetail = the photos app's sheet (an update with notes), mode = the mode switcher.
+/// backup = the backup screen while a backup runs, backupdone = the same screen with nothing running,
+/// running = Home while a backup runs.
 enum DemoScreen: String {
-    case welcome, home, backup, events, report, settings, offline, cloudoff, appoff, problems, apps, appdetail, mode, layout
+    case welcome, home, backup, backupdone, running, events, report, settings, offline, cloudoff, appoff, problems, apps, appdetail, mode, layout
 }
 
 /// A sheet over Home.
@@ -20,12 +22,15 @@ enum HomeSheet: Identifiable, Equatable {
     case apps
     case app(AppRef)
     case mode
+    /// The backup screen, opened from the backup card.
+    case backup
 
     var id: String {
         switch self {
         case .apps: return "apps"
         case .app(let ref): return "app-" + ref.id
         case .mode: return "mode"
+        case .backup: return "backup"
         }
     }
 }
@@ -261,6 +266,8 @@ final class AppModel {
                 homeSheet = .app(AppRef(cloudApp: .photos, project: nil))
             } else if screen == .mode {
                 homeSheet = .mode
+            } else if screen == .backup || screen == .backupdone {
+                homeSheet = .backup
             }
             isPaired = screen != .welcome
             if isPaired { loadDemoData() }
@@ -1785,7 +1792,7 @@ final class AppModel {
             demoBackupEnds = nil
             demoLastBackup = ends
         }
-        let running = demoScreen == .backup || demoBackupEnds != nil
+        let running = demoScreen == .backup || demoScreen == .running || demoBackupEnds != nil
         var demo = DemoData.status(running: running, lastBackup: demoLastBackup)
         demo.mode = demoMode.rawValue
         demo.photosPaused = demoPhotosPaused

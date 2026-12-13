@@ -238,9 +238,9 @@ struct ModeBadges: View {
         if unusualMode != nil || paused {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 8) { badges(mode: unusualMode, paused: paused) }
-                VStack(spacing: 8) { badges(mode: unusualMode, paused: paused) }
+                VStack(alignment: .leading, spacing: 8) { badges(mode: unusualMode, paused: paused) }
             }
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .transition(.opacity)
         }
     }
